@@ -1,0 +1,1699 @@
+From 0277b6b3b2b3644fc015b5d070db706c49fe3653 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 21:38:49 +0100
+Subject: [PATCH 3/8] Web build: static LADSPA (caps, cmt, tap, swh), more
+ native plugins, WAV export as browser download
+
+- LADSPA libraries become object libraries in the module; their C globals get a per-library
+  prefix from force-included headers (plugins/LadspaEffect/web-renames, generated with llvm-nm)
+- LadspaManager reads a generated registry instead of scanning for .so files
+- one-module clashes: only Eq mocs EqFader, Organic's OscillatorObject renamed
+- File > Export renders into the in-memory file system and hands the file to the browser
+  through a download link (the save picker needs a user gesture that is gone after rendering)
+---
+ cmake/modules/WebStaticPlugins.cmake          | 12 ++++-
+ plugins/Compressor/CMakeLists.txt             |  7 ++-
+ plugins/Delay/CMakeLists.txt                  |  7 ++-
+ plugins/LadspaEffect/CMakeLists.txt           | 18 +++++++
+ plugins/LadspaEffect/cmt/CMakeLists.txt       |  2 +-
+ plugins/LadspaEffect/web-renames/alias_1407.h |  2 +
+ .../LadspaEffect/web-renames/allpass_1895.h   |  3 ++
+ .../web-renames/am_pitchshift_1433.h          |  2 +
+ plugins/LadspaEffect/web-renames/amp_1181.h   |  2 +
+ .../web-renames/analogue_osc_1416.h           |  2 +
+ .../web-renames/bandpass_a_iir_1893.h         |  2 +
+ .../web-renames/bandpass_iir_1892.h           |  2 +
+ .../web-renames/bode_shifter_1431.h           |  2 +
+ .../web-renames/bode_shifter_cv_1432.h        |  2 +
+ .../web-renames/butterworth_1902.h            |  2 +
+ plugins/LadspaEffect/web-renames/caps.h       |  7 +++
+ .../web-renames/chebstortion_1430.h           |  3 ++
+ plugins/LadspaEffect/web-renames/cmt.h        |  2 +
+ plugins/LadspaEffect/web-renames/comb_1190.h  |  2 +
+ plugins/LadspaEffect/web-renames/comb_1887.h  |  2 +
+ .../web-renames/comb_splitter_1411.h          |  2 +
+ plugins/LadspaEffect/web-renames/const_1909.h |  2 +
+ .../web-renames/crossover_dist_1404.h         |  2 +
+ .../LadspaEffect/web-renames/dc_remove_1207.h |  2 +
+ plugins/LadspaEffect/web-renames/debug_1184.h |  2 +
+ plugins/LadspaEffect/web-renames/decay_1886.h |  2 +
+ .../LadspaEffect/web-renames/decimator_1202.h |  2 +
+ .../LadspaEffect/web-renames/declip_1195.h    |  2 +
+ plugins/LadspaEffect/web-renames/delay_1898.h |  2 +
+ .../web-renames/delayorama_1402.h             |  2 +
+ plugins/LadspaEffect/web-renames/diode_1185.h |  2 +
+ .../LadspaEffect/web-renames/divider_1186.h   |  2 +
+ plugins/LadspaEffect/web-renames/dj_eq_1901.h |  2 +
+ .../web-renames/dj_flanger_1438.h             |  2 +
+ .../web-renames/dyson_compress_1403.h         |  3 ++
+ .../LadspaEffect/web-renames/fad_delay_1192.h |  2 +
+ .../web-renames/fast_lookahead_limiter_1913.h |  2 +
+ .../LadspaEffect/web-renames/flanger_1191.h   |  2 +
+ .../LadspaEffect/web-renames/fm_osc_1415.h    |  2 +
+ .../LadspaEffect/web-renames/foldover_1213.h  |  2 +
+ .../web-renames/foverdrive_1196.h             |  2 +
+ .../web-renames/freq_tracker_1418.h           |  2 +
+ plugins/LadspaEffect/web-renames/gate_1410.h  |  2 +
+ plugins/LadspaEffect/web-renames/gate_1921.h  |  2 +
+ .../web-renames/giant_flange_1437.h           |  2 +
+ plugins/LadspaEffect/web-renames/gong_1424.h  | 10 ++++
+ .../web-renames/gong_beater_1439.h            |  2 +
+ plugins/LadspaEffect/web-renames/gsm_1215.h   |  3 ++
+ plugins/LadspaEffect/web-renames/gverb_1216.h |  2 +
+ .../web-renames/hard_limiter_1413.h           |  2 +
+ .../web-renames/harmonic_gen_1220.h           |  3 ++
+ .../web-renames/hermes_filter_1200.h          | 11 +++++
+ .../web-renames/highpass_iir_1890.h           |  2 +
+ .../LadspaEffect/web-renames/hilbert_1440.h   |  2 +
+ plugins/LadspaEffect/web-renames/imp_1199.h   | 24 ++++++++++
+ .../LadspaEffect/web-renames/impulse_1885.h   |  2 +
+ plugins/LadspaEffect/web-renames/inv_1429.h   |  2 +
+ .../LadspaEffect/web-renames/karaoke_1409.h   |  2 +
+ .../LadspaEffect/web-renames/latency_1914.h   |  2 +
+ .../LadspaEffect/web-renames/lcr_delay_1436.h |  2 +
+ .../web-renames/lowpass_iir_1891.h            |  2 +
+ .../LadspaEffect/web-renames/ls_filter_1908.h |  2 +
+ .../web-renames/matrix_ms_st_1421.h           |  2 +
+ .../web-renames/matrix_spatialiser_1422.h     |  2 +
+ .../web-renames/matrix_st_ms_1420.h           |  2 +
+ plugins/LadspaEffect/web-renames/mbeq_1197.h  |  3 ++
+ .../LadspaEffect/web-renames/mod_delay_1419.h |  2 +
+ .../web-renames/multivoice_chorus_1201.h      |  2 +
+ .../LadspaEffect/web-renames/notch_iir_1894.h |  2 +
+ .../LadspaEffect/web-renames/phasers_1217.h   |  2 +
+ .../web-renames/pitch_scale_1193.h            |  2 +
+ .../web-renames/pitch_scale_1194.h            |  2 +
+ plugins/LadspaEffect/web-renames/plate_1423.h | 10 ++++
+ .../web-renames/pointer_cast_1910.h           |  2 +
+ .../web-renames/rate_shifter_1417.h           |  2 +
+ .../web-renames/retro_flange_1208.h           |  2 +
+ .../LadspaEffect/web-renames/revdelay_1605.h  |  2 +
+ .../LadspaEffect/web-renames/ringmod_1188.h   |  8 ++++
+ .../web-renames/satan_maximiser_1408.h        |  2 +
+ plugins/LadspaEffect/web-renames/sc1_1425.h   |  2 +
+ plugins/LadspaEffect/web-renames/sc2_1426.h   |  2 +
+ plugins/LadspaEffect/web-renames/sc3_1427.h   |  2 +
+ plugins/LadspaEffect/web-renames/sc4_1882.h   |  2 +
+ plugins/LadspaEffect/web-renames/sc4m_1916.h  |  2 +
+ plugins/LadspaEffect/web-renames/se4_1883.h   |  2 +
+ .../LadspaEffect/web-renames/shaper_1187.h    |  2 +
+ .../LadspaEffect/web-renames/sifter_1210.h    |  4 ++
+ .../LadspaEffect/web-renames/sin_cos_1881.h   |  2 +
+ .../web-renames/single_para_1203.h            |  2 +
+ .../web-renames/sinus_wavewrapper_1198.h      |  2 +
+ .../web-renames/smooth_decimate_1414.h        |  2 +
+ plugins/LadspaEffect/web-renames/split_1406.h |  2 +
+ .../web-renames/step_muxer_1212.h             |  2 +
+ .../web-renames/surround_encoder_1401.h       |  2 +
+ plugins/LadspaEffect/web-renames/svf_1214.h   |  2 +
+ .../LadspaEffect/web-renames/tap_autopan.h    | 14 ++++++
+ .../web-renames/tap_chorusflanger.h           | 14 ++++++
+ .../LadspaEffect/web-renames/tap_deesser.h    | 15 ++++++
+ .../LadspaEffect/web-renames/tap_doubler.h    | 14 ++++++
+ .../LadspaEffect/web-renames/tap_dynamics_m.h | 15 ++++++
+ .../web-renames/tap_dynamics_st.h             | 15 ++++++
+ plugins/LadspaEffect/web-renames/tap_echo.h   | 13 +++++
+ plugins/LadspaEffect/web-renames/tap_eq.h     |  5 ++
+ plugins/LadspaEffect/web-renames/tap_eqbw.h   |  5 ++
+ .../LadspaEffect/web-renames/tap_limiter.h    | 13 +++++
+ .../LadspaEffect/web-renames/tap_pinknoise.h  | 13 +++++
+ plugins/LadspaEffect/web-renames/tap_pitch.h  | 14 ++++++
+ .../LadspaEffect/web-renames/tap_reflector.h  | 14 ++++++
+ plugins/LadspaEffect/web-renames/tap_reverb.h | 18 +++++++
+ .../LadspaEffect/web-renames/tap_rotspeak.h   | 14 ++++++
+ .../LadspaEffect/web-renames/tap_sigmoid.h    | 12 +++++
+ .../LadspaEffect/web-renames/tap_tremolo.h    | 14 ++++++
+ .../LadspaEffect/web-renames/tap_tubewarmth.h | 12 +++++
+ .../LadspaEffect/web-renames/tap_vibrato.h    | 14 ++++++
+ .../web-renames/tape_delay_1211.h             |  2 +
+ .../LadspaEffect/web-renames/transient_1206.h |  2 +
+ .../web-renames/triple_para_1204.h            |  2 +
+ plugins/LadspaEffect/web-renames/valve_1209.h |  2 +
+ .../web-renames/valve_rect_1405.h             |  2 +
+ .../LadspaEffect/web-renames/vocoder_1337.h   |  4 ++
+ plugins/LadspaEffect/web-renames/vynil_1905.h |  2 +
+ .../web-renames/wave_terrain_1412.h           |  2 +
+ plugins/LadspaEffect/web-renames/xfade_1915.h |  2 +
+ plugins/LadspaEffect/web-renames/zm1_1428.h   |  2 +
+ plugins/Organic/CMakeLists.txt                |  5 ++
+ src/core/LadspaManager.cpp                    | 13 +++++
+ src/gui/MainWindow.cpp                        | 47 +++++++++++++++++++
+ 127 files changed, 623 insertions(+), 4 deletions(-)
+ create mode 100644 plugins/LadspaEffect/web-renames/alias_1407.h
+ create mode 100644 plugins/LadspaEffect/web-renames/allpass_1895.h
+ create mode 100644 plugins/LadspaEffect/web-renames/am_pitchshift_1433.h
+ create mode 100644 plugins/LadspaEffect/web-renames/amp_1181.h
+ create mode 100644 plugins/LadspaEffect/web-renames/analogue_osc_1416.h
+ create mode 100644 plugins/LadspaEffect/web-renames/bandpass_a_iir_1893.h
+ create mode 100644 plugins/LadspaEffect/web-renames/bandpass_iir_1892.h
+ create mode 100644 plugins/LadspaEffect/web-renames/bode_shifter_1431.h
+ create mode 100644 plugins/LadspaEffect/web-renames/bode_shifter_cv_1432.h
+ create mode 100644 plugins/LadspaEffect/web-renames/butterworth_1902.h
+ create mode 100644 plugins/LadspaEffect/web-renames/caps.h
+ create mode 100644 plugins/LadspaEffect/web-renames/chebstortion_1430.h
+ create mode 100644 plugins/LadspaEffect/web-renames/cmt.h
+ create mode 100644 plugins/LadspaEffect/web-renames/comb_1190.h
+ create mode 100644 plugins/LadspaEffect/web-renames/comb_1887.h
+ create mode 100644 plugins/LadspaEffect/web-renames/comb_splitter_1411.h
+ create mode 100644 plugins/LadspaEffect/web-renames/const_1909.h
+ create mode 100644 plugins/LadspaEffect/web-renames/crossover_dist_1404.h
+ create mode 100644 plugins/LadspaEffect/web-renames/dc_remove_1207.h
+ create mode 100644 plugins/LadspaEffect/web-renames/debug_1184.h
+ create mode 100644 plugins/LadspaEffect/web-renames/decay_1886.h
+ create mode 100644 plugins/LadspaEffect/web-renames/decimator_1202.h
+ create mode 100644 plugins/LadspaEffect/web-renames/declip_1195.h
+ create mode 100644 plugins/LadspaEffect/web-renames/delay_1898.h
+ create mode 100644 plugins/LadspaEffect/web-renames/delayorama_1402.h
+ create mode 100644 plugins/LadspaEffect/web-renames/diode_1185.h
+ create mode 100644 plugins/LadspaEffect/web-renames/divider_1186.h
+ create mode 100644 plugins/LadspaEffect/web-renames/dj_eq_1901.h
+ create mode 100644 plugins/LadspaEffect/web-renames/dj_flanger_1438.h
+ create mode 100644 plugins/LadspaEffect/web-renames/dyson_compress_1403.h
+ create mode 100644 plugins/LadspaEffect/web-renames/fad_delay_1192.h
+ create mode 100644 plugins/LadspaEffect/web-renames/fast_lookahead_limiter_1913.h
+ create mode 100644 plugins/LadspaEffect/web-renames/flanger_1191.h
+ create mode 100644 plugins/LadspaEffect/web-renames/fm_osc_1415.h
+ create mode 100644 plugins/LadspaEffect/web-renames/foldover_1213.h
+ create mode 100644 plugins/LadspaEffect/web-renames/foverdrive_1196.h
+ create mode 100644 plugins/LadspaEffect/web-renames/freq_tracker_1418.h
+ create mode 100644 plugins/LadspaEffect/web-renames/gate_1410.h
+ create mode 100644 plugins/LadspaEffect/web-renames/gate_1921.h
+ create mode 100644 plugins/LadspaEffect/web-renames/giant_flange_1437.h
+ create mode 100644 plugins/LadspaEffect/web-renames/gong_1424.h
+ create mode 100644 plugins/LadspaEffect/web-renames/gong_beater_1439.h
+ create mode 100644 plugins/LadspaEffect/web-renames/gsm_1215.h
+ create mode 100644 plugins/LadspaEffect/web-renames/gverb_1216.h
+ create mode 100644 plugins/LadspaEffect/web-renames/hard_limiter_1413.h
+ create mode 100644 plugins/LadspaEffect/web-renames/harmonic_gen_1220.h
+ create mode 100644 plugins/LadspaEffect/web-renames/hermes_filter_1200.h
+ create mode 100644 plugins/LadspaEffect/web-renames/highpass_iir_1890.h
+ create mode 100644 plugins/LadspaEffect/web-renames/hilbert_1440.h
+ create mode 100644 plugins/LadspaEffect/web-renames/imp_1199.h
+ create mode 100644 plugins/LadspaEffect/web-renames/impulse_1885.h
+ create mode 100644 plugins/LadspaEffect/web-renames/inv_1429.h
+ create mode 100644 plugins/LadspaEffect/web-renames/karaoke_1409.h
+ create mode 100644 plugins/LadspaEffect/web-renames/latency_1914.h
+ create mode 100644 plugins/LadspaEffect/web-renames/lcr_delay_1436.h
+ create mode 100644 plugins/LadspaEffect/web-renames/lowpass_iir_1891.h
+ create mode 100644 plugins/LadspaEffect/web-renames/ls_filter_1908.h
+ create mode 100644 plugins/LadspaEffect/web-renames/matrix_ms_st_1421.h
+ create mode 100644 plugins/LadspaEffect/web-renames/matrix_spatialiser_1422.h
+ create mode 100644 plugins/LadspaEffect/web-renames/matrix_st_ms_1420.h
+ create mode 100644 plugins/LadspaEffect/web-renames/mbeq_1197.h
+ create mode 100644 plugins/LadspaEffect/web-renames/mod_delay_1419.h
+ create mode 100644 plugins/LadspaEffect/web-renames/multivoice_chorus_1201.h
+ create mode 100644 plugins/LadspaEffect/web-renames/notch_iir_1894.h
+ create mode 100644 plugins/LadspaEffect/web-renames/phasers_1217.h
+ create mode 100644 plugins/LadspaEffect/web-renames/pitch_scale_1193.h
+ create mode 100644 plugins/LadspaEffect/web-renames/pitch_scale_1194.h
+ create mode 100644 plugins/LadspaEffect/web-renames/plate_1423.h
+ create mode 100644 plugins/LadspaEffect/web-renames/pointer_cast_1910.h
+ create mode 100644 plugins/LadspaEffect/web-renames/rate_shifter_1417.h
+ create mode 100644 plugins/LadspaEffect/web-renames/retro_flange_1208.h
+ create mode 100644 plugins/LadspaEffect/web-renames/revdelay_1605.h
+ create mode 100644 plugins/LadspaEffect/web-renames/ringmod_1188.h
+ create mode 100644 plugins/LadspaEffect/web-renames/satan_maximiser_1408.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sc1_1425.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sc2_1426.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sc3_1427.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sc4_1882.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sc4m_1916.h
+ create mode 100644 plugins/LadspaEffect/web-renames/se4_1883.h
+ create mode 100644 plugins/LadspaEffect/web-renames/shaper_1187.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sifter_1210.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sin_cos_1881.h
+ create mode 100644 plugins/LadspaEffect/web-renames/single_para_1203.h
+ create mode 100644 plugins/LadspaEffect/web-renames/sinus_wavewrapper_1198.h
+ create mode 100644 plugins/LadspaEffect/web-renames/smooth_decimate_1414.h
+ create mode 100644 plugins/LadspaEffect/web-renames/split_1406.h
+ create mode 100644 plugins/LadspaEffect/web-renames/step_muxer_1212.h
+ create mode 100644 plugins/LadspaEffect/web-renames/surround_encoder_1401.h
+ create mode 100644 plugins/LadspaEffect/web-renames/svf_1214.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_autopan.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_chorusflanger.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_deesser.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_doubler.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_dynamics_m.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_dynamics_st.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_echo.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_eq.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_eqbw.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_limiter.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_pinknoise.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_pitch.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_reflector.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_reverb.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_rotspeak.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_sigmoid.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_tremolo.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_tubewarmth.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tap_vibrato.h
+ create mode 100644 plugins/LadspaEffect/web-renames/tape_delay_1211.h
+ create mode 100644 plugins/LadspaEffect/web-renames/transient_1206.h
+ create mode 100644 plugins/LadspaEffect/web-renames/triple_para_1204.h
+ create mode 100644 plugins/LadspaEffect/web-renames/valve_1209.h
+ create mode 100644 plugins/LadspaEffect/web-renames/valve_rect_1405.h
+ create mode 100644 plugins/LadspaEffect/web-renames/vocoder_1337.h
+ create mode 100644 plugins/LadspaEffect/web-renames/vynil_1905.h
+ create mode 100644 plugins/LadspaEffect/web-renames/wave_terrain_1412.h
+ create mode 100644 plugins/LadspaEffect/web-renames/xfade_1915.h
+ create mode 100644 plugins/LadspaEffect/web-renames/zm1_1428.h
+
+diff --git a/cmake/modules/WebStaticPlugins.cmake b/cmake/modules/WebStaticPlugins.cmake
+index b5e5043..37894fd 100644
+--- a/cmake/modules/WebStaticPlugins.cmake
++++ b/cmake/modules/WebStaticPlugins.cmake
+@@ -8,10 +8,20 @@ foreach(_p IN LISTS _web_plugins)
+ 	string(APPEND _rows "\t{\"${_p}\", &${_p}_plugin_descriptor, reinterpret_cast<void*>(&${_p}_lmms_plugin_main)},\n")
+ endforeach()
+ file(WRITE "${CMAKE_BINARY_DIR}/web_static_plugins.cpp.in" "// generated by WebStaticPlugins.cmake\n#include \"Plugin.h\"\nnamespace lmms {\nstruct StaticPluginEntry { const char* name; Plugin::Descriptor* descriptor; void* main; };\n}\nextern \"C\" {\n${_decl}extern const lmms::StaticPluginEntry lmms_static_plugins[] = {\n${_rows}\t{nullptr, nullptr, nullptr}\n};\n}\n")
++get_property(_web_ladspa GLOBAL PROPERTY LMMS_WEB_LADSPA)
++set(_ldecl "")
++set(_lrows "")
++foreach(_l IN LISTS _web_ladspa)
++	string(APPEND _ldecl "const LADSPA_Descriptor* ${_l}__ladspa_descriptor(unsigned long);\n")
++	string(APPEND _lrows "\t{\"${_l}.so\", &${_l}__ladspa_descriptor},\n")
++endforeach()
++file(APPEND "${CMAKE_BINARY_DIR}/web_static_plugins.cpp.in" "#include <ladspa.h>\nstruct StaticLadspaEntry { const char* file; LADSPA_Descriptor_Function descriptorFunction; };\nextern \"C\" {\n${_ldecl}extern const StaticLadspaEntry lmms_static_ladspa[] = {\n${_lrows}\t{nullptr, nullptr}\n};\n}\n")
+ configure_file("${CMAKE_BINARY_DIR}/web_static_plugins.cpp.in" "${CMAKE_BINARY_DIR}/web_static_plugins.cpp" COPYONLY)
+ target_sources(lmms PRIVATE "${CMAKE_BINARY_DIR}/web_static_plugins.cpp")
+-target_link_libraries(lmms PRIVATE ${_web_plugins})
++target_link_libraries(lmms PRIVATE ${_web_plugins} ${_web_ladspa})
+ message(STATUS "Web build: static plugins: ${_web_plugins}")
++list(LENGTH _web_ladspa _n_ladspa)
++message(STATUS "Web build: static LADSPA libraries: ${_n_ladspa}")
+ 
+ # Runtime: threads are pre-spawned (LMMS starts its audio worker threads during startup and
+ # waits for them), the data LMMS needs goes into the module's file system under /data.
+diff --git a/plugins/Compressor/CMakeLists.txt b/plugins/Compressor/CMakeLists.txt
+index 111d0e2..9165a29 100755
+--- a/plugins/Compressor/CMakeLists.txt
++++ b/plugins/Compressor/CMakeLists.txt
+@@ -1,3 +1,8 @@
+ INCLUDE(BuildPlugin)
+ 
+-BUILD_PLUGIN(compressor Compressor.cpp CompressorControls.cpp CompressorControlDialog.cpp MOCFILES Compressor.h CompressorControls.h CompressorControlDialog.h ../Eq/EqFader.h EMBEDDED_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.png")
++# one module in the web build: the Eq plugin already carries EqFader's moc code
++IF(NOT LMMS_BUILD_WEB)
++	SET(EQFADER_MOC ../Eq/EqFader.h)
++ENDIF()
++
++BUILD_PLUGIN(compressor Compressor.cpp CompressorControls.cpp CompressorControlDialog.cpp MOCFILES Compressor.h CompressorControls.h CompressorControlDialog.h ${EQFADER_MOC} EMBEDDED_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.png")
+diff --git a/plugins/Delay/CMakeLists.txt b/plugins/Delay/CMakeLists.txt
+index 2002954..8e03f87 100644
+--- a/plugins/Delay/CMakeLists.txt
++++ b/plugins/Delay/CMakeLists.txt
+@@ -1,3 +1,8 @@
+ INCLUDE(BuildPlugin)
+ 
+-BUILD_PLUGIN(delay DelayEffect.cpp DelayControls.cpp DelayControlsDialog.cpp Lfo.cpp StereoDelay.cpp  MOCFILES DelayControls.h DelayControlsDialog.h ../Eq/EqFader.h EMBEDDED_RESOURCES artwork.png)
++# one module in the web build: the Eq plugin already carries EqFader's moc code
++IF(NOT LMMS_BUILD_WEB)
++	SET(EQFADER_MOC ../Eq/EqFader.h)
++ENDIF()
++
++BUILD_PLUGIN(delay DelayEffect.cpp DelayControls.cpp DelayControlsDialog.cpp Lfo.cpp StereoDelay.cpp  MOCFILES DelayControls.h DelayControlsDialog.h ${EQFADER_MOC} EMBEDDED_RESOURCES artwork.png)
+diff --git a/plugins/LadspaEffect/CMakeLists.txt b/plugins/LadspaEffect/CMakeLists.txt
+index cb5950e..a497e5f 100644
+--- a/plugins/LadspaEffect/CMakeLists.txt
++++ b/plugins/LadspaEffect/CMakeLists.txt
+@@ -8,6 +8,24 @@ SET(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/ladspa")
+ set(CMAKE_C_VISIBILITY_PRESET default)
+ set(CMAKE_CXX_VISIBILITY_PRESET default)
+ 
++IF(LMMS_BUILD_WEB)
++	# Web build: the LADSPA libraries become object libraries linked into the one module. Each gets
++	# its globals prefixed (web-renames/<lib>.h, made by gen-ladspa-renames.py) so they do not clash,
++	# and LadspaManager finds them in a generated registry instead of scanning for .so files.
++	function(add_library _name _type)
++		if("${_type}" STREQUAL "MODULE" AND CMAKE_CURRENT_SOURCE_DIR MATCHES "/LadspaEffect/")
++			_add_library(${_name} OBJECT ${ARGN})
++			target_compile_options(${_name} PRIVATE "SHELL:-include ${LMMS_LADSPA_RENAMES}/${_name}.h")
++			set_property(GLOBAL APPEND PROPERTY LMMS_WEB_LADSPA ${_name})
++		else()
++			_add_library(${_name} ${_type} ${ARGN})
++		endif()
++	endfunction()
++	function(install)
++	endfunction()
++	set(LMMS_LADSPA_RENAMES "${CMAKE_CURRENT_SOURCE_DIR}/web-renames")
++ENDIF()
++
+ IF(LMMS_HAVE_CAPS)
+ ADD_SUBDIRECTORY(caps)
+ ENDIF()
+diff --git a/plugins/LadspaEffect/cmt/CMakeLists.txt b/plugins/LadspaEffect/cmt/CMakeLists.txt
+index dbc3c9d..e562669 100644
+--- a/plugins/LadspaEffect/cmt/CMakeLists.txt
++++ b/plugins/LadspaEffect/cmt/CMakeLists.txt
+@@ -30,7 +30,7 @@ if(NOT LMMS_BUILD_WIN32)
+ 	target_compile_options(cmt PRIVATE -fPIC)
+ endif()
+ 
+-IF(NOT LMMS_BUILD_APPLE AND NOT LMMS_BUILD_OPENBSD)
++IF(NOT LMMS_BUILD_APPLE AND NOT LMMS_BUILD_OPENBSD AND NOT LMMS_BUILD_WEB)
+ 	target_link_libraries(cmt PRIVATE -shared)
+ ENDIF()
+ 
+diff --git a/plugins/LadspaEffect/web-renames/alias_1407.h b/plugins/LadspaEffect/web-renames/alias_1407.h
+new file mode 100644
+index 0000000..d4031c4
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/alias_1407.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library alias_1407 */
++#define ladspa_descriptor alias_1407__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/allpass_1895.h b/plugins/LadspaEffect/web-renames/allpass_1895.h
+new file mode 100644
+index 0000000..15986f0
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/allpass_1895.h
+@@ -0,0 +1,3 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library allpass_1895 */
++#define ladspa_descriptor allpass_1895__ladspa_descriptor
++#define ignore allpass_1895__ignore
+diff --git a/plugins/LadspaEffect/web-renames/am_pitchshift_1433.h b/plugins/LadspaEffect/web-renames/am_pitchshift_1433.h
+new file mode 100644
+index 0000000..c769751
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/am_pitchshift_1433.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library am_pitchshift_1433 */
++#define ladspa_descriptor am_pitchshift_1433__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/amp_1181.h b/plugins/LadspaEffect/web-renames/amp_1181.h
+new file mode 100644
+index 0000000..2d2d401
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/amp_1181.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library amp_1181 */
++#define ladspa_descriptor amp_1181__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/analogue_osc_1416.h b/plugins/LadspaEffect/web-renames/analogue_osc_1416.h
+new file mode 100644
+index 0000000..b643878
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/analogue_osc_1416.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library analogue_osc_1416 */
++#define ladspa_descriptor analogue_osc_1416__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/bandpass_a_iir_1893.h b/plugins/LadspaEffect/web-renames/bandpass_a_iir_1893.h
+new file mode 100644
+index 0000000..f7d9bad
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/bandpass_a_iir_1893.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library bandpass_a_iir_1893 */
++#define ladspa_descriptor bandpass_a_iir_1893__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/bandpass_iir_1892.h b/plugins/LadspaEffect/web-renames/bandpass_iir_1892.h
+new file mode 100644
+index 0000000..6612a26
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/bandpass_iir_1892.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library bandpass_iir_1892 */
++#define ladspa_descriptor bandpass_iir_1892__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/bode_shifter_1431.h b/plugins/LadspaEffect/web-renames/bode_shifter_1431.h
+new file mode 100644
+index 0000000..42c1f56
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/bode_shifter_1431.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library bode_shifter_1431 */
++#define ladspa_descriptor bode_shifter_1431__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/bode_shifter_cv_1432.h b/plugins/LadspaEffect/web-renames/bode_shifter_cv_1432.h
+new file mode 100644
+index 0000000..7c71056
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/bode_shifter_cv_1432.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library bode_shifter_cv_1432 */
++#define ladspa_descriptor bode_shifter_cv_1432__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/butterworth_1902.h b/plugins/LadspaEffect/web-renames/butterworth_1902.h
+new file mode 100644
+index 0000000..3f0d581
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/butterworth_1902.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library butterworth_1902 */
++#define ladspa_descriptor butterworth_1902__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/caps.h b/plugins/LadspaEffect/web-renames/caps.h
+new file mode 100644
+index 0000000..42daa63
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/caps.h
+@@ -0,0 +1,7 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library caps */
++#define ladspa_descriptor caps__ladspa_descriptor
++#define caps_so_fini caps__caps_so_fini
++#define caps_so_init caps__caps_so_init
++#define click caps__click
++#define dirac caps__dirac
++#define money caps__money
+diff --git a/plugins/LadspaEffect/web-renames/chebstortion_1430.h b/plugins/LadspaEffect/web-renames/chebstortion_1430.h
+new file mode 100644
+index 0000000..adeffc6
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/chebstortion_1430.h
+@@ -0,0 +1,3 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library chebstortion_1430 */
++#define ladspa_descriptor chebstortion_1430__ladspa_descriptor
++#define chebpc chebstortion_1430__chebpc
+diff --git a/plugins/LadspaEffect/web-renames/cmt.h b/plugins/LadspaEffect/web-renames/cmt.h
+new file mode 100644
+index 0000000..18aca30
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/cmt.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library cmt */
++#define ladspa_descriptor cmt__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/comb_1190.h b/plugins/LadspaEffect/web-renames/comb_1190.h
+new file mode 100644
+index 0000000..6b87750
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/comb_1190.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library comb_1190 */
++#define ladspa_descriptor comb_1190__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/comb_1887.h b/plugins/LadspaEffect/web-renames/comb_1887.h
+new file mode 100644
+index 0000000..a3869fe
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/comb_1887.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library comb_1887 */
++#define ladspa_descriptor comb_1887__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/comb_splitter_1411.h b/plugins/LadspaEffect/web-renames/comb_splitter_1411.h
+new file mode 100644
+index 0000000..04f89ff
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/comb_splitter_1411.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library comb_splitter_1411 */
++#define ladspa_descriptor comb_splitter_1411__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/const_1909.h b/plugins/LadspaEffect/web-renames/const_1909.h
+new file mode 100644
+index 0000000..83b614c
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/const_1909.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library const_1909 */
++#define ladspa_descriptor const_1909__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/crossover_dist_1404.h b/plugins/LadspaEffect/web-renames/crossover_dist_1404.h
+new file mode 100644
+index 0000000..4cee2e2
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/crossover_dist_1404.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library crossover_dist_1404 */
++#define ladspa_descriptor crossover_dist_1404__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/dc_remove_1207.h b/plugins/LadspaEffect/web-renames/dc_remove_1207.h
+new file mode 100644
+index 0000000..4e44ac2
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/dc_remove_1207.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library dc_remove_1207 */
++#define ladspa_descriptor dc_remove_1207__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/debug_1184.h b/plugins/LadspaEffect/web-renames/debug_1184.h
+new file mode 100644
+index 0000000..a117990
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/debug_1184.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library debug_1184 */
++#define ladspa_descriptor debug_1184__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/decay_1886.h b/plugins/LadspaEffect/web-renames/decay_1886.h
+new file mode 100644
+index 0000000..9dfe2cb
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/decay_1886.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library decay_1886 */
++#define ladspa_descriptor decay_1886__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/decimator_1202.h b/plugins/LadspaEffect/web-renames/decimator_1202.h
+new file mode 100644
+index 0000000..e482c14
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/decimator_1202.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library decimator_1202 */
++#define ladspa_descriptor decimator_1202__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/declip_1195.h b/plugins/LadspaEffect/web-renames/declip_1195.h
+new file mode 100644
+index 0000000..e940cbc
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/declip_1195.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library declip_1195 */
++#define ladspa_descriptor declip_1195__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/delay_1898.h b/plugins/LadspaEffect/web-renames/delay_1898.h
+new file mode 100644
+index 0000000..0996708
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/delay_1898.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library delay_1898 */
++#define ladspa_descriptor delay_1898__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/delayorama_1402.h b/plugins/LadspaEffect/web-renames/delayorama_1402.h
+new file mode 100644
+index 0000000..5c1b6c4
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/delayorama_1402.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library delayorama_1402 */
++#define ladspa_descriptor delayorama_1402__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/diode_1185.h b/plugins/LadspaEffect/web-renames/diode_1185.h
+new file mode 100644
+index 0000000..37b3256
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/diode_1185.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library diode_1185 */
++#define ladspa_descriptor diode_1185__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/divider_1186.h b/plugins/LadspaEffect/web-renames/divider_1186.h
+new file mode 100644
+index 0000000..3ce36b7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/divider_1186.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library divider_1186 */
++#define ladspa_descriptor divider_1186__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/dj_eq_1901.h b/plugins/LadspaEffect/web-renames/dj_eq_1901.h
+new file mode 100644
+index 0000000..60a35c2
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/dj_eq_1901.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library dj_eq_1901 */
++#define ladspa_descriptor dj_eq_1901__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/dj_flanger_1438.h b/plugins/LadspaEffect/web-renames/dj_flanger_1438.h
+new file mode 100644
+index 0000000..8ea41e7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/dj_flanger_1438.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library dj_flanger_1438 */
++#define ladspa_descriptor dj_flanger_1438__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/dyson_compress_1403.h b/plugins/LadspaEffect/web-renames/dyson_compress_1403.h
+new file mode 100644
+index 0000000..59113ae
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/dyson_compress_1403.h
+@@ -0,0 +1,3 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library dyson_compress_1403 */
++#define ladspa_descriptor dyson_compress_1403__ladspa_descriptor
++#define hardlimit dyson_compress_1403__hardlimit
+diff --git a/plugins/LadspaEffect/web-renames/fad_delay_1192.h b/plugins/LadspaEffect/web-renames/fad_delay_1192.h
+new file mode 100644
+index 0000000..97d4fb5
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/fad_delay_1192.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library fad_delay_1192 */
++#define ladspa_descriptor fad_delay_1192__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/fast_lookahead_limiter_1913.h b/plugins/LadspaEffect/web-renames/fast_lookahead_limiter_1913.h
+new file mode 100644
+index 0000000..0b3d60e
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/fast_lookahead_limiter_1913.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library fast_lookahead_limiter_1913 */
++#define ladspa_descriptor fast_lookahead_limiter_1913__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/flanger_1191.h b/plugins/LadspaEffect/web-renames/flanger_1191.h
+new file mode 100644
+index 0000000..9311e3c
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/flanger_1191.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library flanger_1191 */
++#define ladspa_descriptor flanger_1191__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/fm_osc_1415.h b/plugins/LadspaEffect/web-renames/fm_osc_1415.h
+new file mode 100644
+index 0000000..5cd22ae
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/fm_osc_1415.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library fm_osc_1415 */
++#define ladspa_descriptor fm_osc_1415__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/foldover_1213.h b/plugins/LadspaEffect/web-renames/foldover_1213.h
+new file mode 100644
+index 0000000..e0ebfe7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/foldover_1213.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library foldover_1213 */
++#define ladspa_descriptor foldover_1213__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/foverdrive_1196.h b/plugins/LadspaEffect/web-renames/foverdrive_1196.h
+new file mode 100644
+index 0000000..a8dc5c9
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/foverdrive_1196.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library foverdrive_1196 */
++#define ladspa_descriptor foverdrive_1196__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/freq_tracker_1418.h b/plugins/LadspaEffect/web-renames/freq_tracker_1418.h
+new file mode 100644
+index 0000000..c3005c8
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/freq_tracker_1418.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library freq_tracker_1418 */
++#define ladspa_descriptor freq_tracker_1418__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/gate_1410.h b/plugins/LadspaEffect/web-renames/gate_1410.h
+new file mode 100644
+index 0000000..d4e1e45
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/gate_1410.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library gate_1410 */
++#define ladspa_descriptor gate_1410__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/gate_1921.h b/plugins/LadspaEffect/web-renames/gate_1921.h
+new file mode 100644
+index 0000000..e652459
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/gate_1921.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library gate_1921 */
++#define ladspa_descriptor gate_1921__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/giant_flange_1437.h b/plugins/LadspaEffect/web-renames/giant_flange_1437.h
+new file mode 100644
+index 0000000..742a9ac
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/giant_flange_1437.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library giant_flange_1437 */
++#define ladspa_descriptor giant_flange_1437__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/gong_1424.h b/plugins/LadspaEffect/web-renames/gong_1424.h
+new file mode 100644
+index 0000000..20326b7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/gong_1424.h
+@@ -0,0 +1,10 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library gong_1424 */
++#define ladspa_descriptor gong_1424__ladspa_descriptor
++#define waveguide_nl_free gong_1424__waveguide_nl_free
++#define waveguide_nl_new gong_1424__waveguide_nl_new
++#define waveguide_nl_process gong_1424__waveguide_nl_process
++#define waveguide_nl_process_lin gong_1424__waveguide_nl_process_lin
++#define waveguide_nl_reset gong_1424__waveguide_nl_reset
++#define waveguide_nl_set_ap gong_1424__waveguide_nl_set_ap
++#define waveguide_nl_set_delay gong_1424__waveguide_nl_set_delay
++#define waveguide_nl_set_fc gong_1424__waveguide_nl_set_fc
+diff --git a/plugins/LadspaEffect/web-renames/gong_beater_1439.h b/plugins/LadspaEffect/web-renames/gong_beater_1439.h
+new file mode 100644
+index 0000000..aaece4a
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/gong_beater_1439.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library gong_beater_1439 */
++#define ladspa_descriptor gong_beater_1439__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/gsm_1215.h b/plugins/LadspaEffect/web-renames/gsm_1215.h
+new file mode 100644
+index 0000000..ae09c83
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/gsm_1215.h
+@@ -0,0 +1,3 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library gsm_1215 */
++#define ladspa_descriptor gsm_1215__ladspa_descriptor
++#define bits gsm_1215__bits
+diff --git a/plugins/LadspaEffect/web-renames/gverb_1216.h b/plugins/LadspaEffect/web-renames/gverb_1216.h
+new file mode 100644
+index 0000000..5b4f722
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/gverb_1216.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library gverb_1216 */
++#define ladspa_descriptor gverb_1216__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/hard_limiter_1413.h b/plugins/LadspaEffect/web-renames/hard_limiter_1413.h
+new file mode 100644
+index 0000000..546d562
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/hard_limiter_1413.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library hard_limiter_1413 */
++#define ladspa_descriptor hard_limiter_1413__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/harmonic_gen_1220.h b/plugins/LadspaEffect/web-renames/harmonic_gen_1220.h
+new file mode 100644
+index 0000000..6244df5
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/harmonic_gen_1220.h
+@@ -0,0 +1,3 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library harmonic_gen_1220 */
++#define ladspa_descriptor harmonic_gen_1220__ladspa_descriptor
++#define chebpc harmonic_gen_1220__chebpc
+diff --git a/plugins/LadspaEffect/web-renames/hermes_filter_1200.h b/plugins/LadspaEffect/web-renames/hermes_filter_1200.h
+new file mode 100644
+index 0000000..9b2728c
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/hermes_filter_1200.h
+@@ -0,0 +1,11 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library hermes_filter_1200 */
++#define ladspa_descriptor hermes_filter_1200__ladspa_descriptor
++#define sample_rate hermes_filter_1200__sample_rate
++#define saw_tbl hermes_filter_1200__saw_tbl
++#define setup_f_svf hermes_filter_1200__setup_f_svf
++#define setup_svf hermes_filter_1200__setup_svf
++#define sin_tbl hermes_filter_1200__sin_tbl
++#define soft_clip hermes_filter_1200__soft_clip
++#define squ_tbl hermes_filter_1200__squ_tbl
++#define tbl_ref_count hermes_filter_1200__tbl_ref_count
++#define tri_tbl hermes_filter_1200__tri_tbl
+diff --git a/plugins/LadspaEffect/web-renames/highpass_iir_1890.h b/plugins/LadspaEffect/web-renames/highpass_iir_1890.h
+new file mode 100644
+index 0000000..78b9a29
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/highpass_iir_1890.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library highpass_iir_1890 */
++#define ladspa_descriptor highpass_iir_1890__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/hilbert_1440.h b/plugins/LadspaEffect/web-renames/hilbert_1440.h
+new file mode 100644
+index 0000000..3ab33c5
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/hilbert_1440.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library hilbert_1440 */
++#define ladspa_descriptor hilbert_1440__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/imp_1199.h b/plugins/LadspaEffect/web-renames/imp_1199.h
+new file mode 100644
+index 0000000..f61828d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/imp_1199.h
+@@ -0,0 +1,24 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library imp_1199 */
++#define ladspa_descriptor imp_1199__ladspa_descriptor
++#define fender_68_vibrolux_at4050 imp_1199__fender_68_vibrolux_at4050
++#define fender_68_vibrolux_sm57 imp_1199__fender_68_vibrolux_sm57
++#define fender_68_vibrolux_sm57_off imp_1199__fender_68_vibrolux_sm57_off
++#define fender_68_vibrolux_ui87 imp_1199__fender_68_vibrolux_ui87
++#define fender_bassman_at4050 imp_1199__fender_bassman_at4050
++#define fender_bassman_sm57 imp_1199__fender_bassman_sm57
++#define fender_bassman_sm57_off imp_1199__fender_bassman_sm57_off
++#define fender_bassman_ui87 imp_1199__fender_bassman_ui87
++#define fender_superchamp_at4050 imp_1199__fender_superchamp_at4050
++#define fender_superchamp_sm57 imp_1199__fender_superchamp_sm57
++#define fender_superchamp_sm57_off imp_1199__fender_superchamp_sm57_off
++#define fender_superchamp_ui87 imp_1199__fender_superchamp_ui87
++#define fft_length imp_1199__fft_length
++#define marshall_jcm2000_sm57 imp_1199__marshall_jcm2000_sm57
++#define marshall_jcm2000_sm57_off imp_1199__marshall_jcm2000_sm57_off
++#define marshall_plexi_sm57 imp_1199__marshall_plexi_sm57
++#define marshall_plexi_sm57_off imp_1199__marshall_plexi_sm57_off
++#define matchless_chieftain_sm57 imp_1199__matchless_chieftain_sm57
++#define matchless_chieftain_sm57_off imp_1199__matchless_chieftain_sm57_off
++#define steves_flat imp_1199__steves_flat
++#define stk_m1 imp_1199__stk_m1
++#define unit imp_1199__unit
+diff --git a/plugins/LadspaEffect/web-renames/impulse_1885.h b/plugins/LadspaEffect/web-renames/impulse_1885.h
+new file mode 100644
+index 0000000..56ed893
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/impulse_1885.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library impulse_1885 */
++#define ladspa_descriptor impulse_1885__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/inv_1429.h b/plugins/LadspaEffect/web-renames/inv_1429.h
+new file mode 100644
+index 0000000..2be6ad0
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/inv_1429.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library inv_1429 */
++#define ladspa_descriptor inv_1429__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/karaoke_1409.h b/plugins/LadspaEffect/web-renames/karaoke_1409.h
+new file mode 100644
+index 0000000..19a5b20
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/karaoke_1409.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library karaoke_1409 */
++#define ladspa_descriptor karaoke_1409__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/latency_1914.h b/plugins/LadspaEffect/web-renames/latency_1914.h
+new file mode 100644
+index 0000000..bb2859d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/latency_1914.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library latency_1914 */
++#define ladspa_descriptor latency_1914__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/lcr_delay_1436.h b/plugins/LadspaEffect/web-renames/lcr_delay_1436.h
+new file mode 100644
+index 0000000..fcc7ade
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/lcr_delay_1436.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library lcr_delay_1436 */
++#define ladspa_descriptor lcr_delay_1436__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/lowpass_iir_1891.h b/plugins/LadspaEffect/web-renames/lowpass_iir_1891.h
+new file mode 100644
+index 0000000..cbcfbca
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/lowpass_iir_1891.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library lowpass_iir_1891 */
++#define ladspa_descriptor lowpass_iir_1891__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/ls_filter_1908.h b/plugins/LadspaEffect/web-renames/ls_filter_1908.h
+new file mode 100644
+index 0000000..1a9da62
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/ls_filter_1908.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library ls_filter_1908 */
++#define ladspa_descriptor ls_filter_1908__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/matrix_ms_st_1421.h b/plugins/LadspaEffect/web-renames/matrix_ms_st_1421.h
+new file mode 100644
+index 0000000..416a4bd
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/matrix_ms_st_1421.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library matrix_ms_st_1421 */
++#define ladspa_descriptor matrix_ms_st_1421__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/matrix_spatialiser_1422.h b/plugins/LadspaEffect/web-renames/matrix_spatialiser_1422.h
+new file mode 100644
+index 0000000..fdb4d75
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/matrix_spatialiser_1422.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library matrix_spatialiser_1422 */
++#define ladspa_descriptor matrix_spatialiser_1422__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/matrix_st_ms_1420.h b/plugins/LadspaEffect/web-renames/matrix_st_ms_1420.h
+new file mode 100644
+index 0000000..24dc47d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/matrix_st_ms_1420.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library matrix_st_ms_1420 */
++#define ladspa_descriptor matrix_st_ms_1420__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/mbeq_1197.h b/plugins/LadspaEffect/web-renames/mbeq_1197.h
+new file mode 100644
+index 0000000..8137883
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/mbeq_1197.h
+@@ -0,0 +1,3 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library mbeq_1197 */
++#define ladspa_descriptor mbeq_1197__ladspa_descriptor
++#define bands mbeq_1197__bands
+diff --git a/plugins/LadspaEffect/web-renames/mod_delay_1419.h b/plugins/LadspaEffect/web-renames/mod_delay_1419.h
+new file mode 100644
+index 0000000..773e4c7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/mod_delay_1419.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library mod_delay_1419 */
++#define ladspa_descriptor mod_delay_1419__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/multivoice_chorus_1201.h b/plugins/LadspaEffect/web-renames/multivoice_chorus_1201.h
+new file mode 100644
+index 0000000..b308e8e
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/multivoice_chorus_1201.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library multivoice_chorus_1201 */
++#define ladspa_descriptor multivoice_chorus_1201__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/notch_iir_1894.h b/plugins/LadspaEffect/web-renames/notch_iir_1894.h
+new file mode 100644
+index 0000000..1d43df7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/notch_iir_1894.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library notch_iir_1894 */
++#define ladspa_descriptor notch_iir_1894__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/phasers_1217.h b/plugins/LadspaEffect/web-renames/phasers_1217.h
+new file mode 100644
+index 0000000..3c265ee
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/phasers_1217.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library phasers_1217 */
++#define ladspa_descriptor phasers_1217__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/pitch_scale_1193.h b/plugins/LadspaEffect/web-renames/pitch_scale_1193.h
+new file mode 100644
+index 0000000..0b4fbad
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/pitch_scale_1193.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library pitch_scale_1193 */
++#define ladspa_descriptor pitch_scale_1193__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/pitch_scale_1194.h b/plugins/LadspaEffect/web-renames/pitch_scale_1194.h
+new file mode 100644
+index 0000000..0faef9d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/pitch_scale_1194.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library pitch_scale_1194 */
++#define ladspa_descriptor pitch_scale_1194__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/plate_1423.h b/plugins/LadspaEffect/web-renames/plate_1423.h
+new file mode 100644
+index 0000000..ebf0936
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/plate_1423.h
+@@ -0,0 +1,10 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library plate_1423 */
++#define ladspa_descriptor plate_1423__ladspa_descriptor
++#define waveguide_nl_free plate_1423__waveguide_nl_free
++#define waveguide_nl_new plate_1423__waveguide_nl_new
++#define waveguide_nl_process plate_1423__waveguide_nl_process
++#define waveguide_nl_process_lin plate_1423__waveguide_nl_process_lin
++#define waveguide_nl_reset plate_1423__waveguide_nl_reset
++#define waveguide_nl_set_ap plate_1423__waveguide_nl_set_ap
++#define waveguide_nl_set_delay plate_1423__waveguide_nl_set_delay
++#define waveguide_nl_set_fc plate_1423__waveguide_nl_set_fc
+diff --git a/plugins/LadspaEffect/web-renames/pointer_cast_1910.h b/plugins/LadspaEffect/web-renames/pointer_cast_1910.h
+new file mode 100644
+index 0000000..cbad17d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/pointer_cast_1910.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library pointer_cast_1910 */
++#define ladspa_descriptor pointer_cast_1910__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/rate_shifter_1417.h b/plugins/LadspaEffect/web-renames/rate_shifter_1417.h
+new file mode 100644
+index 0000000..3a5e864
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/rate_shifter_1417.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library rate_shifter_1417 */
++#define ladspa_descriptor rate_shifter_1417__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/retro_flange_1208.h b/plugins/LadspaEffect/web-renames/retro_flange_1208.h
+new file mode 100644
+index 0000000..9450d43
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/retro_flange_1208.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library retro_flange_1208 */
++#define ladspa_descriptor retro_flange_1208__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/revdelay_1605.h b/plugins/LadspaEffect/web-renames/revdelay_1605.h
+new file mode 100644
+index 0000000..e2a346e
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/revdelay_1605.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library revdelay_1605 */
++#define ladspa_descriptor revdelay_1605__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/ringmod_1188.h b/plugins/LadspaEffect/web-renames/ringmod_1188.h
+new file mode 100644
+index 0000000..b236230
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/ringmod_1188.h
+@@ -0,0 +1,8 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library ringmod_1188 */
++#define ladspa_descriptor ringmod_1188__ladspa_descriptor
++#define refcount ringmod_1188__refcount
++#define sample_rate ringmod_1188__sample_rate
++#define saw_tbl ringmod_1188__saw_tbl
++#define sin_tbl ringmod_1188__sin_tbl
++#define squ_tbl ringmod_1188__squ_tbl
++#define tri_tbl ringmod_1188__tri_tbl
+diff --git a/plugins/LadspaEffect/web-renames/satan_maximiser_1408.h b/plugins/LadspaEffect/web-renames/satan_maximiser_1408.h
+new file mode 100644
+index 0000000..eb4109c
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/satan_maximiser_1408.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library satan_maximiser_1408 */
++#define ladspa_descriptor satan_maximiser_1408__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sc1_1425.h b/plugins/LadspaEffect/web-renames/sc1_1425.h
+new file mode 100644
+index 0000000..f7fba12
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sc1_1425.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sc1_1425 */
++#define ladspa_descriptor sc1_1425__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sc2_1426.h b/plugins/LadspaEffect/web-renames/sc2_1426.h
+new file mode 100644
+index 0000000..e1161d8
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sc2_1426.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sc2_1426 */
++#define ladspa_descriptor sc2_1426__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sc3_1427.h b/plugins/LadspaEffect/web-renames/sc3_1427.h
+new file mode 100644
+index 0000000..1928992
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sc3_1427.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sc3_1427 */
++#define ladspa_descriptor sc3_1427__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sc4_1882.h b/plugins/LadspaEffect/web-renames/sc4_1882.h
+new file mode 100644
+index 0000000..47f4e20
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sc4_1882.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sc4_1882 */
++#define ladspa_descriptor sc4_1882__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sc4m_1916.h b/plugins/LadspaEffect/web-renames/sc4m_1916.h
+new file mode 100644
+index 0000000..5626bf8
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sc4m_1916.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sc4m_1916 */
++#define ladspa_descriptor sc4m_1916__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/se4_1883.h b/plugins/LadspaEffect/web-renames/se4_1883.h
+new file mode 100644
+index 0000000..5b8fb09
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/se4_1883.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library se4_1883 */
++#define ladspa_descriptor se4_1883__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/shaper_1187.h b/plugins/LadspaEffect/web-renames/shaper_1187.h
+new file mode 100644
+index 0000000..1f902ac
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/shaper_1187.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library shaper_1187 */
++#define ladspa_descriptor shaper_1187__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sifter_1210.h b/plugins/LadspaEffect/web-renames/sifter_1210.h
+new file mode 100644
+index 0000000..7fa6eb2
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sifter_1210.h
+@@ -0,0 +1,4 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sifter_1210 */
++#define ladspa_descriptor sifter_1210__ladspa_descriptor
++#define partition sifter_1210__partition
++#define q_sort sifter_1210__q_sort
+diff --git a/plugins/LadspaEffect/web-renames/sin_cos_1881.h b/plugins/LadspaEffect/web-renames/sin_cos_1881.h
+new file mode 100644
+index 0000000..a554fdc
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sin_cos_1881.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sin_cos_1881 */
++#define ladspa_descriptor sin_cos_1881__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/single_para_1203.h b/plugins/LadspaEffect/web-renames/single_para_1203.h
+new file mode 100644
+index 0000000..a5057c7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/single_para_1203.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library single_para_1203 */
++#define ladspa_descriptor single_para_1203__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/sinus_wavewrapper_1198.h b/plugins/LadspaEffect/web-renames/sinus_wavewrapper_1198.h
+new file mode 100644
+index 0000000..8270fbf
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/sinus_wavewrapper_1198.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library sinus_wavewrapper_1198 */
++#define ladspa_descriptor sinus_wavewrapper_1198__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/smooth_decimate_1414.h b/plugins/LadspaEffect/web-renames/smooth_decimate_1414.h
+new file mode 100644
+index 0000000..6ee67d0
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/smooth_decimate_1414.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library smooth_decimate_1414 */
++#define ladspa_descriptor smooth_decimate_1414__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/split_1406.h b/plugins/LadspaEffect/web-renames/split_1406.h
+new file mode 100644
+index 0000000..3b7a616
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/split_1406.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library split_1406 */
++#define ladspa_descriptor split_1406__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/step_muxer_1212.h b/plugins/LadspaEffect/web-renames/step_muxer_1212.h
+new file mode 100644
+index 0000000..f97734f
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/step_muxer_1212.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library step_muxer_1212 */
++#define ladspa_descriptor step_muxer_1212__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/surround_encoder_1401.h b/plugins/LadspaEffect/web-renames/surround_encoder_1401.h
+new file mode 100644
+index 0000000..d0bdb99
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/surround_encoder_1401.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library surround_encoder_1401 */
++#define ladspa_descriptor surround_encoder_1401__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/svf_1214.h b/plugins/LadspaEffect/web-renames/svf_1214.h
+new file mode 100644
+index 0000000..800a90f
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/svf_1214.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library svf_1214 */
++#define ladspa_descriptor svf_1214__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/tap_autopan.h b/plugins/LadspaEffect/web-renames/tap_autopan.h
+new file mode 100644
+index 0000000..cfd8b8d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_autopan.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_autopan */
++#define ladspa_descriptor tap_autopan__ladspa_descriptor
++#define activate_AutoPan tap_autopan__activate_AutoPan
++#define cleanup_AutoPan tap_autopan__cleanup_AutoPan
++#define connect_port_AutoPan tap_autopan__connect_port_AutoPan
++#define cos_table tap_autopan__cos_table
++#define delete_descriptor tap_autopan__delete_descriptor
++#define instantiate_AutoPan tap_autopan__instantiate_AutoPan
++#define mono_descriptor tap_autopan__mono_descriptor
++#define run_AutoPan tap_autopan__run_AutoPan
++#define run_adding_AutoPan tap_autopan__run_adding_AutoPan
++#define set_run_adding_gain_AutoPan tap_autopan__set_run_adding_gain_AutoPan
++#define tap_fini tap_autopan__tap_fini
++#define tap_init tap_autopan__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_chorusflanger.h b/plugins/LadspaEffect/web-renames/tap_chorusflanger.h
+new file mode 100644
+index 0000000..d8a0ab0
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_chorusflanger.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_chorusflanger */
++#define ladspa_descriptor tap_chorusflanger__ladspa_descriptor
++#define activate_ChorusFlanger tap_chorusflanger__activate_ChorusFlanger
++#define cleanup_ChorusFlanger tap_chorusflanger__cleanup_ChorusFlanger
++#define connect_port_ChorusFlanger tap_chorusflanger__connect_port_ChorusFlanger
++#define cos_table tap_chorusflanger__cos_table
++#define delete_descriptor tap_chorusflanger__delete_descriptor
++#define instantiate_ChorusFlanger tap_chorusflanger__instantiate_ChorusFlanger
++#define run_ChorusFlanger tap_chorusflanger__run_ChorusFlanger
++#define run_adding_ChorusFlanger tap_chorusflanger__run_adding_ChorusFlanger
++#define set_run_adding_gain_ChorusFlanger tap_chorusflanger__set_run_adding_gain_ChorusFlanger
++#define stereo_descriptor tap_chorusflanger__stereo_descriptor
++#define tap_fini tap_chorusflanger__tap_fini
++#define tap_init tap_chorusflanger__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_deesser.h b/plugins/LadspaEffect/web-renames/tap_deesser.h
+new file mode 100644
+index 0000000..2d20183
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_deesser.h
+@@ -0,0 +1,15 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_deesser */
++#define ladspa_descriptor tap_deesser__ladspa_descriptor
++#define activate_DeEsser tap_deesser__activate_DeEsser
++#define cleanup_DeEsser tap_deesser__cleanup_DeEsser
++#define connect_port_DeEsser tap_deesser__connect_port_DeEsser
++#define delete_descriptor tap_deesser__delete_descriptor
++#define fast_lin2db tap_deesser__fast_lin2db
++#define instantiate_DeEsser tap_deesser__instantiate_DeEsser
++#define log10_table tap_deesser__log10_table
++#define mono_descriptor tap_deesser__mono_descriptor
++#define run_DeEsser tap_deesser__run_DeEsser
++#define run_adding_DeEsser tap_deesser__run_adding_DeEsser
++#define set_run_adding_gain_DeEsser tap_deesser__set_run_adding_gain_DeEsser
++#define tap_fini tap_deesser__tap_fini
++#define tap_init tap_deesser__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_doubler.h b/plugins/LadspaEffect/web-renames/tap_doubler.h
+new file mode 100644
+index 0000000..fc32266
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_doubler.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_doubler */
++#define ladspa_descriptor tap_doubler__ladspa_descriptor
++#define activate_Doubler tap_doubler__activate_Doubler
++#define cleanup_Doubler tap_doubler__cleanup_Doubler
++#define connect_port_Doubler tap_doubler__connect_port_Doubler
++#define delete_descriptor tap_doubler__delete_descriptor
++#define fractal tap_doubler__fractal
++#define instantiate_Doubler tap_doubler__instantiate_Doubler
++#define run_Doubler tap_doubler__run_Doubler
++#define run_adding_Doubler tap_doubler__run_adding_Doubler
++#define set_run_adding_gain_Doubler tap_doubler__set_run_adding_gain_Doubler
++#define stereo_descriptor tap_doubler__stereo_descriptor
++#define tap_fini tap_doubler__tap_fini
++#define tap_init tap_doubler__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_dynamics_m.h b/plugins/LadspaEffect/web-renames/tap_dynamics_m.h
+new file mode 100644
+index 0000000..c88cf8f
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_dynamics_m.h
+@@ -0,0 +1,15 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_dynamics_m */
++#define ladspa_descriptor tap_dynamics_m__ladspa_descriptor
++#define cleanup_Dynamics tap_dynamics_m__cleanup_Dynamics
++#define connect_port_Dynamics tap_dynamics_m__connect_port_Dynamics
++#define delete_descriptor tap_dynamics_m__delete_descriptor
++#define dyn_data tap_dynamics_m__dyn_data
++#define instantiate_Dynamics tap_dynamics_m__instantiate_Dynamics
++#define mono_descriptor tap_dynamics_m__mono_descriptor
++#define rms_env_new tap_dynamics_m__rms_env_new
++#define rms_env_reset tap_dynamics_m__rms_env_reset
++#define run_Dynamics tap_dynamics_m__run_Dynamics
++#define run_adding_Dynamics tap_dynamics_m__run_adding_Dynamics
++#define set_run_adding_gain_Dynamics tap_dynamics_m__set_run_adding_gain_Dynamics
++#define tap_fini tap_dynamics_m__tap_fini
++#define tap_init tap_dynamics_m__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_dynamics_st.h b/plugins/LadspaEffect/web-renames/tap_dynamics_st.h
+new file mode 100644
+index 0000000..7096ff6
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_dynamics_st.h
+@@ -0,0 +1,15 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_dynamics_st */
++#define ladspa_descriptor tap_dynamics_st__ladspa_descriptor
++#define cleanup_Dynamics tap_dynamics_st__cleanup_Dynamics
++#define connect_port_Dynamics tap_dynamics_st__connect_port_Dynamics
++#define delete_descriptor tap_dynamics_st__delete_descriptor
++#define dyn_data tap_dynamics_st__dyn_data
++#define instantiate_Dynamics tap_dynamics_st__instantiate_Dynamics
++#define rms_env_new tap_dynamics_st__rms_env_new
++#define rms_env_reset tap_dynamics_st__rms_env_reset
++#define run_Dynamics tap_dynamics_st__run_Dynamics
++#define run_adding_Dynamics tap_dynamics_st__run_adding_Dynamics
++#define set_run_adding_gain_Dynamics tap_dynamics_st__set_run_adding_gain_Dynamics
++#define stereo_descriptor tap_dynamics_st__stereo_descriptor
++#define tap_fini tap_dynamics_st__tap_fini
++#define tap_init tap_dynamics_st__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_echo.h b/plugins/LadspaEffect/web-renames/tap_echo.h
+new file mode 100644
+index 0000000..0488193
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_echo.h
+@@ -0,0 +1,13 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_echo */
++#define ladspa_descriptor tap_echo__ladspa_descriptor
++#define activate_Echo tap_echo__activate_Echo
++#define cleanup_Echo tap_echo__cleanup_Echo
++#define connect_port_Echo tap_echo__connect_port_Echo
++#define delete_descriptor tap_echo__delete_descriptor
++#define instantiate_Echo tap_echo__instantiate_Echo
++#define run_Echo tap_echo__run_Echo
++#define run_adding_gain_Echo tap_echo__run_adding_gain_Echo
++#define set_run_adding_gain tap_echo__set_run_adding_gain
++#define stereo_descriptor tap_echo__stereo_descriptor
++#define tap_fini tap_echo__tap_fini
++#define tap_init tap_echo__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_eq.h b/plugins/LadspaEffect/web-renames/tap_eq.h
+new file mode 100644
+index 0000000..0d2b9dd
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_eq.h
+@@ -0,0 +1,5 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_eq */
++#define ladspa_descriptor tap_eq__ladspa_descriptor
++#define set_run_adding_gain tap_eq__set_run_adding_gain
++#define tap_fini tap_eq__tap_fini
++#define tap_init tap_eq__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_eqbw.h b/plugins/LadspaEffect/web-renames/tap_eqbw.h
+new file mode 100644
+index 0000000..bac09eb
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_eqbw.h
+@@ -0,0 +1,5 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_eqbw */
++#define ladspa_descriptor tap_eqbw__ladspa_descriptor
++#define set_run_adding_gain tap_eqbw__set_run_adding_gain
++#define tap_fini tap_eqbw__tap_fini
++#define tap_init tap_eqbw__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_limiter.h b/plugins/LadspaEffect/web-renames/tap_limiter.h
+new file mode 100644
+index 0000000..093a6ff
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_limiter.h
+@@ -0,0 +1,13 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_limiter */
++#define ladspa_descriptor tap_limiter__ladspa_descriptor
++#define activate_Limiter tap_limiter__activate_Limiter
++#define cleanup_Limiter tap_limiter__cleanup_Limiter
++#define connect_port_Limiter tap_limiter__connect_port_Limiter
++#define delete_descriptor tap_limiter__delete_descriptor
++#define instantiate_Limiter tap_limiter__instantiate_Limiter
++#define mono_descriptor tap_limiter__mono_descriptor
++#define run_Limiter tap_limiter__run_Limiter
++#define run_adding_Limiter tap_limiter__run_adding_Limiter
++#define set_run_adding_gain_Limiter tap_limiter__set_run_adding_gain_Limiter
++#define tap_fini tap_limiter__tap_fini
++#define tap_init tap_limiter__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_pinknoise.h b/plugins/LadspaEffect/web-renames/tap_pinknoise.h
+new file mode 100644
+index 0000000..e6592e4
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_pinknoise.h
+@@ -0,0 +1,13 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_pinknoise */
++#define ladspa_descriptor tap_pinknoise__ladspa_descriptor
++#define cleanup_Pinknoise tap_pinknoise__cleanup_Pinknoise
++#define connect_port_Pinknoise tap_pinknoise__connect_port_Pinknoise
++#define delete_descriptor tap_pinknoise__delete_descriptor
++#define fractal tap_pinknoise__fractal
++#define instantiate_Pinknoise tap_pinknoise__instantiate_Pinknoise
++#define mono_descriptor tap_pinknoise__mono_descriptor
++#define run_Pinknoise tap_pinknoise__run_Pinknoise
++#define run_adding_Pinknoise tap_pinknoise__run_adding_Pinknoise
++#define set_run_adding_gain_Pinknoise tap_pinknoise__set_run_adding_gain_Pinknoise
++#define tap_fini tap_pinknoise__tap_fini
++#define tap_init tap_pinknoise__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_pitch.h b/plugins/LadspaEffect/web-renames/tap_pitch.h
+new file mode 100644
+index 0000000..90dbf31
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_pitch.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_pitch */
++#define ladspa_descriptor tap_pitch__ladspa_descriptor
++#define activate_Pitch tap_pitch__activate_Pitch
++#define cleanup_Pitch tap_pitch__cleanup_Pitch
++#define connect_port_Pitch tap_pitch__connect_port_Pitch
++#define cos_table tap_pitch__cos_table
++#define delete_descriptor tap_pitch__delete_descriptor
++#define instantiate_Pitch tap_pitch__instantiate_Pitch
++#define mono_descriptor tap_pitch__mono_descriptor
++#define run_Pitch tap_pitch__run_Pitch
++#define run_adding_Pitch tap_pitch__run_adding_Pitch
++#define set_run_adding_gain_Pitch tap_pitch__set_run_adding_gain_Pitch
++#define tap_fini tap_pitch__tap_fini
++#define tap_init tap_pitch__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_reflector.h b/plugins/LadspaEffect/web-renames/tap_reflector.h
+new file mode 100644
+index 0000000..70996ef
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_reflector.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_reflector */
++#define ladspa_descriptor tap_reflector__ladspa_descriptor
++#define activate_Reflector tap_reflector__activate_Reflector
++#define cleanup_Reflector tap_reflector__cleanup_Reflector
++#define connect_port_Reflector tap_reflector__connect_port_Reflector
++#define cos_table tap_reflector__cos_table
++#define delete_descriptor tap_reflector__delete_descriptor
++#define instantiate_Reflector tap_reflector__instantiate_Reflector
++#define mono_descriptor tap_reflector__mono_descriptor
++#define run_Reflector tap_reflector__run_Reflector
++#define run_adding_Reflector tap_reflector__run_adding_Reflector
++#define set_run_adding_gain_Reflector tap_reflector__set_run_adding_gain_Reflector
++#define tap_fini tap_reflector__tap_fini
++#define tap_init tap_reflector__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_reverb.h b/plugins/LadspaEffect/web-renames/tap_reverb.h
+new file mode 100644
+index 0000000..15acbb3
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_reverb.h
+@@ -0,0 +1,18 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_reverb */
++#define ladspa_descriptor tap_reverb__ladspa_descriptor
++#define activate_Reverb tap_reverb__activate_Reverb
++#define allp_run tap_reverb__allp_run
++#define cleanup_Reverb tap_reverb__cleanup_Reverb
++#define comb_run tap_reverb__comb_run
++#define comp_coeffs tap_reverb__comp_coeffs
++#define connect_port_Reverb tap_reverb__connect_port_Reverb
++#define delete_descriptor tap_reverb__delete_descriptor
++#define instantiate_Reverb tap_reverb__instantiate_Reverb
++#define load_plugin_data tap_reverb__load_plugin_data
++#define reverb_data tap_reverb__reverb_data
++#define run_Reverb tap_reverb__run_Reverb
++#define run_adding_gain_Reverb tap_reverb__run_adding_gain_Reverb
++#define set_run_adding_gain tap_reverb__set_run_adding_gain
++#define stereo_descriptor tap_reverb__stereo_descriptor
++#define tap_fini tap_reverb__tap_fini
++#define tap_init tap_reverb__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_rotspeak.h b/plugins/LadspaEffect/web-renames/tap_rotspeak.h
+new file mode 100644
+index 0000000..f12545b
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_rotspeak.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_rotspeak */
++#define ladspa_descriptor tap_rotspeak__ladspa_descriptor
++#define activate_RotSpkr tap_rotspeak__activate_RotSpkr
++#define cleanup_RotSpkr tap_rotspeak__cleanup_RotSpkr
++#define connect_port_RotSpkr tap_rotspeak__connect_port_RotSpkr
++#define cos_table tap_rotspeak__cos_table
++#define delete_descriptor tap_rotspeak__delete_descriptor
++#define instantiate_RotSpkr tap_rotspeak__instantiate_RotSpkr
++#define run_RotSpkr tap_rotspeak__run_RotSpkr
++#define run_adding_RotSpkr tap_rotspeak__run_adding_RotSpkr
++#define set_run_adding_gain_RotSpkr tap_rotspeak__set_run_adding_gain_RotSpkr
++#define stereo_descriptor tap_rotspeak__stereo_descriptor
++#define tap_fini tap_rotspeak__tap_fini
++#define tap_init tap_rotspeak__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_sigmoid.h b/plugins/LadspaEffect/web-renames/tap_sigmoid.h
+new file mode 100644
+index 0000000..3ab7984
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_sigmoid.h
+@@ -0,0 +1,12 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_sigmoid */
++#define ladspa_descriptor tap_sigmoid__ladspa_descriptor
++#define cleanup_Sigmoid tap_sigmoid__cleanup_Sigmoid
++#define connect_port_Sigmoid tap_sigmoid__connect_port_Sigmoid
++#define delete_descriptor tap_sigmoid__delete_descriptor
++#define instantiate_Sigmoid tap_sigmoid__instantiate_Sigmoid
++#define mono_descriptor tap_sigmoid__mono_descriptor
++#define run_Sigmoid tap_sigmoid__run_Sigmoid
++#define run_adding_Sigmoid tap_sigmoid__run_adding_Sigmoid
++#define set_run_adding_gain_Sigmoid tap_sigmoid__set_run_adding_gain_Sigmoid
++#define tap_fini tap_sigmoid__tap_fini
++#define tap_init tap_sigmoid__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_tremolo.h b/plugins/LadspaEffect/web-renames/tap_tremolo.h
+new file mode 100644
+index 0000000..96dc47a
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_tremolo.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_tremolo */
++#define ladspa_descriptor tap_tremolo__ladspa_descriptor
++#define activate_Tremolo tap_tremolo__activate_Tremolo
++#define cleanup_Tremolo tap_tremolo__cleanup_Tremolo
++#define connect_port_Tremolo tap_tremolo__connect_port_Tremolo
++#define cos_table tap_tremolo__cos_table
++#define delete_descriptor tap_tremolo__delete_descriptor
++#define instantiate_Tremolo tap_tremolo__instantiate_Tremolo
++#define mono_descriptor tap_tremolo__mono_descriptor
++#define run_Tremolo tap_tremolo__run_Tremolo
++#define run_adding_Tremolo tap_tremolo__run_adding_Tremolo
++#define set_run_adding_gain_Tremolo tap_tremolo__set_run_adding_gain_Tremolo
++#define tap_fini tap_tremolo__tap_fini
++#define tap_init tap_tremolo__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_tubewarmth.h b/plugins/LadspaEffect/web-renames/tap_tubewarmth.h
+new file mode 100644
+index 0000000..cd4f51b
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_tubewarmth.h
+@@ -0,0 +1,12 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_tubewarmth */
++#define ladspa_descriptor tap_tubewarmth__ladspa_descriptor
++#define cleanup_TubeWarmth tap_tubewarmth__cleanup_TubeWarmth
++#define connect_port_TubeWarmth tap_tubewarmth__connect_port_TubeWarmth
++#define delete_descriptor tap_tubewarmth__delete_descriptor
++#define instantiate_TubeWarmth tap_tubewarmth__instantiate_TubeWarmth
++#define mono_descriptor tap_tubewarmth__mono_descriptor
++#define run_TubeWarmth tap_tubewarmth__run_TubeWarmth
++#define run_adding_TubeWarmth tap_tubewarmth__run_adding_TubeWarmth
++#define set_run_adding_gain_TubeWarmth tap_tubewarmth__set_run_adding_gain_TubeWarmth
++#define tap_fini tap_tubewarmth__tap_fini
++#define tap_init tap_tubewarmth__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tap_vibrato.h b/plugins/LadspaEffect/web-renames/tap_vibrato.h
+new file mode 100644
+index 0000000..b2d01b8
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tap_vibrato.h
+@@ -0,0 +1,14 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tap_vibrato */
++#define ladspa_descriptor tap_vibrato__ladspa_descriptor
++#define activate_Vibrato tap_vibrato__activate_Vibrato
++#define cleanup_Vibrato tap_vibrato__cleanup_Vibrato
++#define connect_port_Vibrato tap_vibrato__connect_port_Vibrato
++#define cos_table tap_vibrato__cos_table
++#define delete_descriptor tap_vibrato__delete_descriptor
++#define instantiate_Vibrato tap_vibrato__instantiate_Vibrato
++#define mono_descriptor tap_vibrato__mono_descriptor
++#define run_Vibrato tap_vibrato__run_Vibrato
++#define run_adding_Vibrato tap_vibrato__run_adding_Vibrato
++#define set_run_adding_gain_Vibrato tap_vibrato__set_run_adding_gain_Vibrato
++#define tap_fini tap_vibrato__tap_fini
++#define tap_init tap_vibrato__tap_init
+diff --git a/plugins/LadspaEffect/web-renames/tape_delay_1211.h b/plugins/LadspaEffect/web-renames/tape_delay_1211.h
+new file mode 100644
+index 0000000..4386e21
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/tape_delay_1211.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library tape_delay_1211 */
++#define ladspa_descriptor tape_delay_1211__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/transient_1206.h b/plugins/LadspaEffect/web-renames/transient_1206.h
+new file mode 100644
+index 0000000..02fa9ac
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/transient_1206.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library transient_1206 */
++#define ladspa_descriptor transient_1206__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/triple_para_1204.h b/plugins/LadspaEffect/web-renames/triple_para_1204.h
+new file mode 100644
+index 0000000..ec676c5
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/triple_para_1204.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library triple_para_1204 */
++#define ladspa_descriptor triple_para_1204__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/valve_1209.h b/plugins/LadspaEffect/web-renames/valve_1209.h
+new file mode 100644
+index 0000000..0f637b7
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/valve_1209.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library valve_1209 */
++#define ladspa_descriptor valve_1209__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/valve_rect_1405.h b/plugins/LadspaEffect/web-renames/valve_rect_1405.h
+new file mode 100644
+index 0000000..6f0f40a
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/valve_rect_1405.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library valve_rect_1405 */
++#define ladspa_descriptor valve_rect_1405__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/vocoder_1337.h b/plugins/LadspaEffect/web-renames/vocoder_1337.h
+new file mode 100644
+index 0000000..cce494d
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/vocoder_1337.h
+@@ -0,0 +1,4 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library vocoder_1337 */
++#define ladspa_descriptor vocoder_1337__ladspa_descriptor
++#define decay_table vocoder_1337__decay_table
++#define doBandpasses vocoder_1337__doBandpasses
+diff --git a/plugins/LadspaEffect/web-renames/vynil_1905.h b/plugins/LadspaEffect/web-renames/vynil_1905.h
+new file mode 100644
+index 0000000..a2140f3
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/vynil_1905.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library vynil_1905 */
++#define ladspa_descriptor vynil_1905__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/wave_terrain_1412.h b/plugins/LadspaEffect/web-renames/wave_terrain_1412.h
+new file mode 100644
+index 0000000..df6e220
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/wave_terrain_1412.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library wave_terrain_1412 */
++#define ladspa_descriptor wave_terrain_1412__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/xfade_1915.h b/plugins/LadspaEffect/web-renames/xfade_1915.h
+new file mode 100644
+index 0000000..be7d476
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/xfade_1915.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library xfade_1915 */
++#define ladspa_descriptor xfade_1915__ladspa_descriptor
+diff --git a/plugins/LadspaEffect/web-renames/zm1_1428.h b/plugins/LadspaEffect/web-renames/zm1_1428.h
+new file mode 100644
+index 0000000..22decbb
+--- /dev/null
++++ b/plugins/LadspaEffect/web-renames/zm1_1428.h
+@@ -0,0 +1,2 @@
++/* generated by gen-ladspa-renames.py: prefix the globals of LADSPA library zm1_1428 */
++#define ladspa_descriptor zm1_1428__ladspa_descriptor
+diff --git a/plugins/Organic/CMakeLists.txt b/plugins/Organic/CMakeLists.txt
+index 797c845..ce30526 100644
+--- a/plugins/Organic/CMakeLists.txt
++++ b/plugins/Organic/CMakeLists.txt
+@@ -1,3 +1,8 @@
+ INCLUDE(BuildPlugin)
+ 
+ BUILD_PLUGIN(organic Organic.cpp Organic.h MOCFILES Organic.h EMBEDDED_RESOURCES *.png)
++
++IF(LMMS_BUILD_WEB)
++	# one module: TripleOscillator has an OscillatorObject class too
++	target_compile_definitions(organic PRIVATE OscillatorObject=OrganicOscillatorObject)
++ENDIF()
+diff --git a/src/core/LadspaManager.cpp b/src/core/LadspaManager.cpp
+index db37fca..99837f9 100644
+--- a/src/core/LadspaManager.cpp
++++ b/src/core/LadspaManager.cpp
+@@ -39,6 +39,11 @@
+ #include "lmms_constants.h"
+ 
+ 
++#ifdef LMMS_BUILD_WEB
++struct StaticLadspaEntry { const char* file; LADSPA_Descriptor_Function descriptorFunction; };
++extern "C" const StaticLadspaEntry lmms_static_ladspa[];
++#endif
++
+ namespace lmms
+ {
+ 
+@@ -64,6 +69,14 @@ LadspaManager::LadspaManager()
+ 	ladspaDirectories.push_back( "/Library/Audio/Plug-Ins/LADSPA" );
+ #endif
+ 
++#ifdef LMMS_BUILD_WEB
++	// Web build: the LADSPA libraries are linked into the module, listed in a generated registry
++	for (const StaticLadspaEntry* e = lmms_static_ladspa; e->file; ++e)
++	{
++		addPlugins(e->descriptorFunction, e->file);
++	}
++	ladspaDirectories.clear();
++#endif
+ 	for (const auto& ladspaDirectory : ladspaDirectories)
+ 	{
+ 		// Skip empty entries as QDir will interpret it as the working directory
+diff --git a/src/gui/MainWindow.cpp b/src/gui/MainWindow.cpp
+index 20c1c6f..a6e4f99 100644
+--- a/src/gui/MainWindow.cpp
++++ b/src/gui/MainWindow.cpp
+@@ -65,6 +65,12 @@
+ #include "RemotePluginBase.h"
+ #include "SetupDialog.h"
+ #include "AudioWeb.h"
++#ifdef LMMS_BUILD_WEB
++#include <QDir>
++#include <QFile>
++#include <QFileDialog>
++#include <emscripten.h>
++#endif
+ #include "SideBar.h"
+ #include "SongEditor.h"
+ #include "SubWindow.h"
+@@ -1466,6 +1472,47 @@ void MainWindow::exportProject(bool multiExport)
+ {
+ 	QString const & projectFileName = Engine::getSong()->projectFileName();
+ 
++#ifdef LMMS_BUILD_WEB
++	// Web: render into the module's file system, then hand the file to the browser as a download.
++	// No file dialog (it would only show the in-memory file system).
++	if (multiExport)
++	{
++		QMessageBox::information(this, tr("Export tracks"),
++			tr("Exporting tracks separately is not available in the browser build yet."));
++		return;
++	}
++	{
++		const QString exportDir = QStringLiteral("/tmp/lmms-export");
++		QDir(exportDir).removeRecursively();
++		QDir().mkpath(exportDir);
++		const QString base = projectFileName.isEmpty() ? tr("untitled") : QFileInfo(projectFileName).completeBaseName();
++		ExportProjectDialog epd(exportDir + "/" + base + ProjectRenderer::fileEncodeDevices[0].m_extension,
++			ExportProjectDialog::Mode::ExportProject, getGUI()->mainWindow());
++		if (epd.exec() != QDialog::Accepted) { return; }
++		const auto files = QDir(exportDir).entryInfoList(QDir::Files, QDir::Time);
++		if (files.isEmpty()) { return; }
++		QFile out(files.first().absoluteFilePath());
++		if (out.open(QIODevice::ReadOnly))
++		{
++			const QByteArray data = out.readAll();
++			// Download link instead of QFileDialog::saveFileContent: Chrome's save picker needs a
++			// fresh user gesture, which is long gone once rendering has finished.
++			// slice() copies out of the shared wasm memory (a Blob cannot take a shared buffer).
++			EM_ASM({
++				const name = UTF8ToString($0);
++				const blob = new Blob([HEAPU8.slice($1, $1 + $2)], { type: "audio/wav" });
++				const url = URL.createObjectURL(blob);
++				const a = document.createElement("a");
++				a.href = url; a.download = name; a.style.display = "none";
++				document.body.appendChild(a); a.click(); a.remove();
++				setTimeout(() => URL.revokeObjectURL(url), 60000);
++				globalThis.lmmsLastExport = {}; globalThis.lmmsLastExport.name = name; globalThis.lmmsLastExport.bytes = $2;
++			}, files.first().fileName().toUtf8().constData(), data.constData(), static_cast<int>(data.size()));
++		}
++		return;
++	}
++#endif
++
+ 	FileDialog efd( getGUI()->mainWindow() );
+ 
+ 	if ( multiExport )
+-- 
+2.47.3
+

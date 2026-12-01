@@ -1,0 +1,33 @@
+From 1861245d58efd4b9ee530ebf6988e0fdec3d3347 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 13:17:19 +0100
+Subject: [PATCH 2/8] Web build: report missing plugins in the load error
+ report instead of a modal dialog each
+
+---
+ src/core/Plugin.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/core/Plugin.cpp b/src/core/Plugin.cpp
+index 36927c6..c786caa 100644
+--- a/src/core/Plugin.cpp
++++ b/src/core/Plugin.cpp
+@@ -205,6 +205,15 @@ Plugin * Plugin::instantiate(const QString& pluginName, Model * parent,
+ 	Plugin* inst;
+ 	if( pi.isNull() )
+ 	{
++#ifdef LMMS_BUILD_WEB
++		// web: many plugins are not in this build; report them with the other load errors
++		// instead of one modal dialog per missing plugin
++		if (Engine::getSong())
++		{
++			Engine::getSong()->collectError(tr("Plugin not in this web build: %1").arg(pluginName));
++		}
++		else
++#endif
+ 		if (gui::getGUI() != nullptr)
+ 		{
+ 			QMessageBox::information( nullptr,
+-- 
+2.47.3
+

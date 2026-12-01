@@ -1,0 +1,708 @@
+From 3ce70f301b7485255cf1b1a9065ea3d47e13211a Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 13:15:07 +0100
+Subject: [PATCH 1/8] Web build: Qt6 JSPI/pthreads wasm port (static plugins,
+ AudioWeb, web platform fixes)
+
+- LMMS_BUILD_WEB for Emscripten; plugins as OBJECT libs with a generated static registry
+- AudioWeb device: QThread renders into a SharedArrayBuffer ring read by an AudioWorklet
+- wasm32 fixes (64-bit size asserts, f_cnt_t narrowing), no RemotePlugin/QProcess,
+  in-process SharedMemory, FileRevealer stub, no SIGINT socketpair, no root check
+- first start: create working dir, select AudioWeb, skip setup dialog; lmmsReady hook
+- link: qt6_finalize_target, rcc --no-zstd, -pthread everywhere, data preload
+---
+ CMakeLists.txt                       |  14 ++++
+ cmake/modules/BuildPlugin.cmake      |  10 +++
+ cmake/modules/DetectMachine.cmake    |   4 +
+ cmake/modules/GenQrc.cmake           |   1 +
+ cmake/modules/WebStaticPlugins.cmake |  32 ++++++++
+ include/AudioBufferView.h            |   9 ++-
+ include/AudioWeb.h                   | 105 +++++++++++++++++++++++++++
+ include/PluginFactory.h              |   3 +-
+ src/CMakeLists.txt                   |   2 +-
+ src/common/SharedMemory.cpp          |  56 +++++++++++++-
+ src/core/AudioEngine.cpp             |  14 ++++
+ src/core/CMakeLists.txt              |   7 +-
+ src/core/Plugin.cpp                  |   4 +-
+ src/core/PluginFactory.cpp           |  20 +++++
+ src/core/main.cpp                    |   9 +++
+ src/gui/FileRevealer.cpp             |  11 +++
+ src/gui/GuiApplication.cpp           |   7 +-
+ src/gui/MainWindow.cpp               |   6 ++
+ src/gui/modals/SetupDialog.cpp       |   6 ++
+ src/lmmsconfig.h.in                  |   1 +
+ 20 files changed, 310 insertions(+), 11 deletions(-)
+ create mode 100644 cmake/modules/WebStaticPlugins.cmake
+ create mode 100644 include/AudioWeb.h
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 677eace..ae25e70 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -733,6 +733,16 @@ endif()
+ FILE(REMOVE include/lmmsconfig.h)
+ 
+ FILE(GLOB LMMS_INCLUDES "${CMAKE_SOURCE_DIR}/include/*.h")
++IF(LMMS_BUILD_WEB)
++	# RemotePlugin needs QProcess, which Qt for WebAssembly does not have
++	LIST(REMOVE_ITEM LMMS_INCLUDES "${CMAKE_SOURCE_DIR}/include/RemotePlugin.h")
++	# wasm32: f_cnt_t is 64-bit, std::size_t 32-bit; frame counts never reach 2^32
++	ADD_COMPILE_OPTIONS(-Wno-c++11-narrowing)
++	# every object shares the module's threaded memory, also those that do not link Qt
++	ADD_COMPILE_OPTIONS(-pthread -fwasm-exceptions)
++	# the host rcc compresses with zstd, the wasm Qt has no zstd
++	SET(LMMS_RCC_EXTRA_ARGS --no-zstd)
++ENDIF()
+ LIST(SORT LMMS_INCLUDES)
+ 
+ # Get list of all committers from git history, ordered by number of commits.
+@@ -834,7 +844,11 @@ include(CompileCache)
+ ADD_SUBDIRECTORY(cmake)
+ ADD_SUBDIRECTORY(src)
+ ADD_SUBDIRECTORY(plugins)
++IF(LMMS_BUILD_WEB)
++	include(WebStaticPlugins)
++ELSE()
+ ADD_SUBDIRECTORY(tests)
++ENDIF()
+ ADD_SUBDIRECTORY(data)
+ 
+ # install tasks
+diff --git a/cmake/modules/BuildPlugin.cmake b/cmake/modules/BuildPlugin.cmake
+index 9f6a89a..6b44d31 100644
+--- a/cmake/modules/BuildPlugin.cmake
++++ b/cmake/modules/BuildPlugin.cmake
+@@ -48,15 +48,25 @@ MACRO(BUILD_PLUGIN PLUGIN_NAME)
+ 	IF (NOT PLUGIN_LINK)
+ 		SET(PLUGIN_LINK "MODULE")
+ 	ENDIF()
++	IF(LMMS_BUILD_WEB)
++		# Web build: every plugin is linked into the one module, entry point renamed per plugin
++		SET(PLUGIN_LINK "OBJECT")
++	ENDIF()
+ 
+ 	ADD_LIBRARY(${PLUGIN_NAME} ${PLUGIN_LINK} ${PLUGIN_SOURCES} ${plugin_MOC_out} ${RCC_OUT})
+ 
++	IF(LMMS_BUILD_WEB)
++		target_link_libraries("${PLUGIN_NAME}" lmmsobjs Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Xml)
++		target_compile_definitions("${PLUGIN_NAME}" PRIVATE lmms_plugin_main=${PLUGIN_NAME}_lmms_plugin_main)
++		SET_PROPERTY(GLOBAL APPEND PROPERTY LMMS_WEB_PLUGINS ${PLUGIN_NAME})
++	ELSE()
+ 	target_link_libraries("${PLUGIN_NAME}" lmms Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Xml)
+ 
+ 	INSTALL(TARGETS ${PLUGIN_NAME}
+ 		LIBRARY DESTINATION "${PLUGIN_DIR}"
+ 		RUNTIME DESTINATION "${PLUGIN_DIR}"
+ 	)
++	ENDIF()
+ 
+ 	IF(LMMS_BUILD_APPLE)
+ 		IF ("${PLUGIN_LINK}" STREQUAL "SHARED")
+diff --git a/cmake/modules/DetectMachine.cmake b/cmake/modules/DetectMachine.cmake
+index 940bad4..e8a9528 100644
+--- a/cmake/modules/DetectMachine.cmake
++++ b/cmake/modules/DetectMachine.cmake
+@@ -10,6 +10,10 @@ ELSEIF(HAIKU)
+ 	SET(LMMS_BUILD_HAIKU 1)
+ ELSEIF(CYGWIN)
+ 	SET(LMMS_BUILD_CYGWIN 1)
++ELSEIF(EMSCRIPTEN)
++	# Web build: POSIX-like, so keep the Linux code paths, plus web-specific switches
++	SET(LMMS_BUILD_LINUX 1)
++	SET(LMMS_BUILD_WEB 1)
+ ELSE()
+ 	SET(LMMS_BUILD_LINUX 1)
+ ENDIF(WIN32)
+diff --git a/cmake/modules/GenQrc.cmake b/cmake/modules/GenQrc.cmake
+index 62df5af..4451934 100644
+--- a/cmake/modules/GenQrc.cmake
++++ b/cmake/modules/GenQrc.cmake
+@@ -59,6 +59,7 @@ function(add_gen_qrc RCC_OUT QRC_NAME)
+ 	add_custom_command(
+ 		OUTPUT "${CPP_FILE}"
+ 		COMMAND Qt${QT_VERSION_MAJOR}::rcc
++			${LMMS_RCC_EXTRA_ARGS}
+ 			--name "${RESOURCE_NAME}"
+ 			--output "${CPP_FILE}"
+ 			"${QRC_FILE}"
+diff --git a/cmake/modules/WebStaticPlugins.cmake b/cmake/modules/WebStaticPlugins.cmake
+new file mode 100644
+index 0000000..b5e5043
+--- /dev/null
++++ b/cmake/modules/WebStaticPlugins.cmake
+@@ -0,0 +1,32 @@
++# Web build: link every plugin built by BUILD_PLUGIN into the lmms module and
++# generate the registry PluginFactory reads instead of scanning for shared libraries.
++get_property(_web_plugins GLOBAL PROPERTY LMMS_WEB_PLUGINS)
++set(_decl "")
++set(_rows "")
++foreach(_p IN LISTS _web_plugins)
++	string(APPEND _decl "extern lmms::Plugin::Descriptor ${_p}_plugin_descriptor;\nlmms::Plugin* ${_p}_lmms_plugin_main(lmms::Model*, void*);\n")
++	string(APPEND _rows "\t{\"${_p}\", &${_p}_plugin_descriptor, reinterpret_cast<void*>(&${_p}_lmms_plugin_main)},\n")
++endforeach()
++file(WRITE "${CMAKE_BINARY_DIR}/web_static_plugins.cpp.in" "// generated by WebStaticPlugins.cmake\n#include \"Plugin.h\"\nnamespace lmms {\nstruct StaticPluginEntry { const char* name; Plugin::Descriptor* descriptor; void* main; };\n}\nextern \"C\" {\n${_decl}extern const lmms::StaticPluginEntry lmms_static_plugins[] = {\n${_rows}\t{nullptr, nullptr, nullptr}\n};\n}\n")
++configure_file("${CMAKE_BINARY_DIR}/web_static_plugins.cpp.in" "${CMAKE_BINARY_DIR}/web_static_plugins.cpp" COPYONLY)
++target_sources(lmms PRIVATE "${CMAKE_BINARY_DIR}/web_static_plugins.cpp")
++target_link_libraries(lmms PRIVATE ${_web_plugins})
++message(STATUS "Web build: static plugins: ${_web_plugins}")
++
++# Runtime: threads are pre-spawned (LMMS starts its audio worker threads during startup and
++# waits for them), the data LMMS needs goes into the module's file system under /data.
++set(_web_data "")
++foreach(_d themes samples wavetables backgrounds projects/shorties projects/templates)
++	list(APPEND _web_data "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/${_d}@/data/${_d}")
++endforeach()
++target_link_options(lmms PRIVATE
++	"SHELL:-sPTHREAD_POOL_SIZE=12"
++	"SHELL:-sEXPORTED_RUNTIME_METHODS=HEAPF32,ENV,FS,UTF8ToString"
++	"SHELL:-sSTACK_SIZE=1048576"
++	"--profiling-funcs"
++	${_web_data}
++)
++
++# lmms is a plain add_executable: let Qt add what a wasm executable needs (embind, loader, html)
++set_target_properties(lmms PROPERTIES QT_WASM_EXTRA_EXPORTED_METHODS "ENV,FS,HEAPF32,UTF8ToString")
++qt6_finalize_target(lmms)
+diff --git a/include/AudioBufferView.h b/include/AudioBufferView.h
+index 0b10cda..774d4e0 100644
+--- a/include/AudioBufferView.h
++++ b/include/AudioBufferView.h
+@@ -460,8 +460,9 @@ public:
+ };
+ 
+ // Check that the std::span-like space optimization works
+-static_assert(sizeof(InterleavedBufferView<float>) > sizeof(InterleavedBufferView<float, 2>));
+-static_assert(sizeof(InterleavedBufferView<float, 2>) == sizeof(void*) + sizeof(f_cnt_t));
++// (on 32-bit targets such as wasm32 the channel count fits into padding, so only check on 64-bit)
++static_assert(sizeof(void*) < 8 || sizeof(InterleavedBufferView<float>) > sizeof(InterleavedBufferView<float, 2>));
++static_assert(sizeof(void*) < 8 || sizeof(InterleavedBufferView<float, 2>) == sizeof(void*) + sizeof(f_cnt_t));
+ 
+ // Deduction guides
+ InterleavedBufferView(const SampleFrame*, f_cnt_t) -> InterleavedBufferView<const float, 2>;
+@@ -567,8 +568,8 @@ public:
+ };
+ 
+ // Check that the std::span-like space optimization works
+-static_assert(sizeof(PlanarBufferView<float>) > sizeof(PlanarBufferView<float, 2>));
+-static_assert(sizeof(PlanarBufferView<float, 2>) == sizeof(void**) + sizeof(f_cnt_t));
++static_assert(sizeof(void*) < 8 || sizeof(PlanarBufferView<float>) > sizeof(PlanarBufferView<float, 2>));
++static_assert(sizeof(void*) < 8 || sizeof(PlanarBufferView<float, 2>) == sizeof(void**) + sizeof(f_cnt_t));
+ 
+ 
+ //! Concept for any audio buffer view, interleaved or planar
+diff --git a/include/AudioWeb.h b/include/AudioWeb.h
+new file mode 100644
+index 0000000..fefdfd4
+--- /dev/null
++++ b/include/AudioWeb.h
+@@ -0,0 +1,105 @@
++/*
++ * AudioWeb.h - audio output for the web build: a QThread renders periods into a
++ * ring buffer in shared wasm memory, a JS AudioWorkletProcessor plays it from the
++ * SharedArrayBuffer (worklet and glue live in the web shell: lmms-audio-worklet.js, audio.js).
++ *
++ * This file is part of LMMS - https://lmms.io
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public
++ * License as published by the Free Software Foundation; either
++ * version 2 of the License, or (at your option) any later version.
++ */
++
++#ifndef LMMS_AUDIO_WEB_H
++#define LMMS_AUDIO_WEB_H
++
++#include "lmmsconfig.h"
++
++#ifdef LMMS_BUILD_WEB
++
++#include <QThread>
++#include <atomic>
++#include <emscripten.h>
++
++#include "AudioDevice.h"
++#include "AudioDeviceSetupWidget.h"
++#include "AudioEngine.h"
++
++namespace lmms
++{
++
++class AudioWeb : public QThread, public AudioDevice
++{
++	Q_OBJECT
++public:
++	static constexpr uint32_t RingFrames = 8192;
++
++	AudioWeb(bool& successful, AudioEngine* audioEngine) :
++		AudioDevice(DEFAULT_CHANNELS, audioEngine)
++	{
++		m_idx[0] = 0;
++		m_idx[1] = 0;
++		successful = EM_ASM_INT({ return (typeof SharedArrayBuffer !== 'undefined' && crossOriginIsolated) ? 1 : 0; }) == 1;
++	}
++
++	~AudioWeb() override { stopProcessing(); }
++
++	inline static QString name() { return QT_TRANSLATE_NOOP("AudioDeviceSetupWidget", "Web Audio (AudioWorklet)"); }
++
++	class setupWidget : public gui::AudioDeviceSetupWidget
++	{
++	public:
++		setupWidget(QWidget* parent) : gui::AudioDeviceSetupWidget(AudioWeb::name(), parent) {}
++		void saveSettings() override {}
++		void show() override { parentWidget()->hide(); QWidget::show(); }
++	};
++
++private:
++	void startProcessingImpl() override
++	{
++		start();
++		MAIN_THREAD_ASYNC_EM_ASM({
++			if (globalThis.lmmsWebAudio) globalThis.lmmsWebAudio.start(HEAPF32.buffer, $0, $1, $2, $3);
++		}, m_ring, m_idx, RingFrames, static_cast<int>(audioEngine()->outputSampleRate()));
++	}
++
++	void stopProcessingImpl() override
++	{
++		stopProcessingThread(this);
++		MAIN_THREAD_ASYNC_EM_ASM({ if (globalThis.lmmsWebAudio) globalThis.lmmsWebAudio.stop(); });
++	}
++
++	void run() override
++	{
++		while (AudioDevice::isRunning())
++		{
++			const uint32_t w = m_idx[0].load(std::memory_order_relaxed);
++			const uint32_t r = m_idx[1].load(std::memory_order_acquire);
++			const uint32_t space = RingFrames - (w - r);
++			if (space < audioEngine()->framesPerPeriod())
++			{
++				usleep(1000);
++				continue;
++			}
++			const auto period = audioEngine()->renderNextPeriod();
++			uint32_t pos = w;
++			for (const auto& frame : period)
++			{
++				const uint32_t i = (pos % RingFrames) * 2;
++				m_ring[i] = frame.left();
++				m_ring[i + 1] = frame.right();
++				++pos;
++			}
++			m_idx[0].store(pos, std::memory_order_release);
++		}
++	}
++
++	alignas(16) float m_ring[RingFrames * 2] = {};
++	std::atomic<uint32_t> m_idx[2]; // [0] frames written, [1] frames read (by the worklet)
++};
++
++} // namespace lmms
++
++#endif // LMMS_BUILD_WEB
++#endif // LMMS_AUDIO_WEB_H
+diff --git a/include/PluginFactory.h b/include/PluginFactory.h
+index 21afaef..c683b17 100644
+--- a/include/PluginFactory.h
++++ b/include/PluginFactory.h
+@@ -50,8 +50,9 @@ public:
+ 		QFileInfo file;
+ 		std::shared_ptr<QLibrary> library = nullptr;
+ 		Plugin::Descriptor* descriptor = nullptr;
++		void* staticMain = nullptr; // web build: entry point linked into the module
+ 
+-		bool isNull() const {return ! library;}
++		bool isNull() const {return ! library && ! staticMain;}
+ 	};
+ 	using PluginInfoList = QList<PluginInfo>;
+ 	using DescriptorMap = QMultiMap<Plugin::Type, Plugin::Descriptor*>;
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 8dc8944..be2cd5e 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -95,7 +95,7 @@ IF(SUIL_INCLUDE_DIRS)
+ ENDIF()
+ 
+ # Use libraries in non-standard directories (e.g., another version of Qt)
+-IF(LMMS_BUILD_LINUX)
++IF(LMMS_BUILD_LINUX AND NOT LMMS_BUILD_WEB)
+ 	LINK_LIBRARIES(-Wl,--enable-new-dtags)
+ 	SET(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+ ENDIF()
+diff --git a/src/common/SharedMemory.cpp b/src/common/SharedMemory.cpp
+index 5952b0d..844afd0 100644
+--- a/src/common/SharedMemory.cpp
++++ b/src/common/SharedMemory.cpp
+@@ -25,6 +25,7 @@
+ #include "SharedMemory.h"
+ 
+ #include <random>
++#include <stdexcept>
+ #include <system_error>
+ #include <utility>
+ 
+@@ -35,7 +36,12 @@
+ #	include <unistd.h>
+ #endif
+ 
+-#if _POSIX_SHARED_MEMORY_OBJECTS > 0 || defined(LMMS_BUILD_APPLE)
++#if defined(LMMS_BUILD_WEB)
++#	include <map>
++#	include <memory>
++#	include <mutex>
++#	include <vector>
++#elif _POSIX_SHARED_MEMORY_OBJECTS > 0 || defined(LMMS_BUILD_APPLE)
+ #	include <sys/mman.h>
+ #	include <sys/stat.h>
+ #	include <fcntl.h>
+@@ -59,7 +65,53 @@ struct Header
+ 
+ } // namespace
+ 
+-#if _POSIX_SHARED_MEMORY_OBJECTS > 0 || defined(LMMS_BUILD_APPLE)
++#if defined(LMMS_BUILD_WEB)
++
++// Web build: there is only one process, so "shared" memory is a heap block looked up by key.
++namespace {
++std::mutex s_webShmMutex;
++std::map<std::string, std::weak_ptr<std::vector<char>>> s_webShm;
++} // namespace
++
++class SharedMemoryImpl
++{
++public:
++	SharedMemoryImpl(const std::string& key, bool readOnly, bool isArray)
++	{
++		const auto lock = std::lock_guard{s_webShmMutex};
++		const auto it = s_webShm.find(key);
++		if (it == s_webShm.end() || !(m_block = it->second.lock())) {
++			throw std::runtime_error{"SharedMemoryImpl: no such key"};
++		}
++		if (isArray) { m_arraySize = reinterpret_cast<Header*>(m_block->data())->size; }
++	}
++
++	SharedMemoryImpl(const std::string& key, std::size_t size, bool readOnly, bool isArray)
++	{
++		auto total = size;
++		if (isArray) { total += sizeof(Header); m_arraySize = size; }
++		m_block = std::make_shared<std::vector<char>>(total);
++		if (isArray) { new (m_block->data()) Header(size); }
++		const auto lock = std::lock_guard{s_webShmMutex};
++		s_webShm[key] = m_block;
++	}
++
++	SharedMemoryImpl(const SharedMemoryImpl&) = delete;
++	SharedMemoryImpl& operator=(const SharedMemoryImpl&) = delete;
++
++	auto get() const noexcept -> void*
++	{
++		return m_arraySize > 0 ? m_block->data() + sizeof(Header) : m_block->data();
++	}
++
++	auto arraySize() const noexcept -> std::size_t { return m_arraySize; }
++
++private:
++	std::shared_ptr<std::vector<char>> m_block;
++	std::size_t m_arraySize = 0;
++};
++
++#elif _POSIX_SHARED_MEMORY_OBJECTS > 0 || defined(LMMS_BUILD_APPLE)
+ 
+ namespace {
+ 
+diff --git a/src/core/AudioEngine.cpp b/src/core/AudioEngine.cpp
+index a705839..68ac01f 100644
+--- a/src/core/AudioEngine.cpp
++++ b/src/core/AudioEngine.cpp
+@@ -47,6 +47,7 @@
+ #include "AudioPulseAudio.h"
+ #include "AudioSdl.h"
+ #include "AudioDummy.h"
++#include "AudioWeb.h"
+ 
+ // platform-specific midi-interface-classes
+ #include "MidiAlsaRaw.h"
+@@ -578,6 +579,9 @@ void AudioEngine::doneChangeInModel()
+ 
+ bool AudioEngine::isAudioDevNameValid(QString name)
+ {
++#ifdef LMMS_BUILD_WEB
++	if (name == AudioWeb::name()) { return true; }
++#endif
+ #ifdef LMMS_HAVE_SDL
+ 	if (name == AudioSdl::name())
+ 	{
+@@ -689,6 +693,16 @@ AudioDevice * AudioEngine::tryAudioDevices()
+ 
+ 	m_audioDevStartFailed = false;
+ 
++#ifdef LMMS_BUILD_WEB
++	dev = new AudioWeb(success_ful, this);
++	if (success_ful)
++	{
++		m_audioDevName = AudioWeb::name();
++		return dev;
++	}
++	delete dev;
++#endif
++
+ #ifdef LMMS_HAVE_SDL
+ 	if( dev_name == AudioSdl::name() || dev_name == "" )
+ 	{
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index aa229b2..3c22989 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -1,5 +1,11 @@
++# Web build: no second process, so no RemotePlugin (ZynAddSubFX GUI, VST); native builds keep it
++IF(NOT LMMS_BUILD_WEB)
++	set(LMMS_REMOTE_SRCS core/RemotePlugin.cpp)
++ENDIF()
++
+ set(LMMS_SRCS
+ 	${LMMS_SRCS}
++	${LMMS_REMOTE_SRCS}
+ 
+ 	core/AudioBuffer.cpp
+ 	core/AudioBusHandle.cpp
+@@ -64,7 +70,6 @@ set(LMMS_SRCS
+ 	core/ProjectJournal.cpp
+ 	core/ProjectRenderer.cpp
+ 	core/ProjectVersion.cpp
+-	core/RemotePlugin.cpp
+ 	core/RenderManager.cpp
+ 	core/RingBuffer.cpp
+ 	core/Sample.cpp
+diff --git a/src/core/Plugin.cpp b/src/core/Plugin.cpp
+index 3a260d5..36927c6 100644
+--- a/src/core/Plugin.cpp
++++ b/src/core/Plugin.cpp
+@@ -217,7 +217,9 @@ Plugin * Plugin::instantiate(const QString& pluginName, Model * parent,
+ 	}
+ 	else
+ 	{
+-		auto instantiationHook = reinterpret_cast<InstantiationHook>(pi.library->resolve("lmms_plugin_main"));
++		auto instantiationHook = pi.staticMain
++			? reinterpret_cast<InstantiationHook>(pi.staticMain)
++			: reinterpret_cast<InstantiationHook>(pi.library->resolve("lmms_plugin_main"));
+ 		if (instantiationHook)
+ 		{
+ 			inst = instantiationHook(parent, data);
+diff --git a/src/core/PluginFactory.cpp b/src/core/PluginFactory.cpp
+index b95a9be..8cc75be 100644
+--- a/src/core/PluginFactory.cpp
++++ b/src/core/PluginFactory.cpp
+@@ -44,6 +44,11 @@ qint64 qHash(const QFileInfo& fi)
+ namespace lmms
+ {
+ 
++#ifdef LMMS_BUILD_WEB
++struct StaticPluginEntry { const char* name; Plugin::Descriptor* descriptor; void* main; };
++extern "C" const StaticPluginEntry lmms_static_plugins[];
++#endif
++
+ 
+ #ifdef LMMS_BUILD_WIN32
+ 	QStringList nameFilters("*.dll");
+@@ -147,6 +152,7 @@ void PluginFactory::discoverPlugins()
+ 	PluginInfoList pluginInfos;
+ 	m_pluginByExt.clear();
+ 
++#ifndef LMMS_BUILD_WEB
+ 	QSet<QFileInfo> files;
+ 	for (const QString& searchPath : QDir::searchPaths("plugins"))
+ 	{
+@@ -164,6 +170,16 @@ void PluginFactory::discoverPlugins()
+ 		QLibrary(file.absoluteFilePath()).load();
+ 	}
+ 
++#endif
++#ifdef LMMS_BUILD_WEB
++	// Web build: plugins are linked into the module; the registry is generated by CMake.
++	for (const StaticPluginEntry* sp = lmms_static_plugins; sp->name; ++sp)
++	{
++		std::shared_ptr<QLibrary> library;
++		QFileInfo file(QString("/lmms/plugins/lib%1.so").arg(sp->name));
++		Plugin::Descriptor* pluginDescriptor = sp->descriptor;
++		void* staticMain = sp->main;
++#else
+ 	for (const QFileInfo& file : files)
+ 	{
+ 		auto library = std::make_shared<QLibrary>(file.absoluteFilePath());
+@@ -190,12 +206,16 @@ void PluginFactory::discoverPlugins()
+ 				continue;
+ 			}
+ 		}
++#endif
+ 
+ 		if(pluginDescriptor)
+ 		{
+ 			PluginInfo info;
+ 			info.file = file;
+ 			info.library = library;
++#ifdef LMMS_BUILD_WEB
++			info.staticMain = staticMain;
++#endif
+ 			info.descriptor = pluginDescriptor;
+ 			pluginInfos << info;
+ 
+diff --git a/src/core/main.cpp b/src/core/main.cpp
+index c7a4a4b..42eb036 100644
+--- a/src/core/main.cpp
++++ b/src/core/main.cpp
+@@ -24,6 +24,9 @@
+  */
+ 
+ #include "lmmsconfig.h"
++#ifdef LMMS_BUILD_WEB
++#include <emscripten.h>
++#endif
+ #include "lmmsversion.h"
+ #include "versioninfo.h"
+ 
+@@ -353,12 +356,14 @@ int main( int argc, char * * argv )
+ 	disableDenormals();
+ 
+ #if !defined(LMMS_BUILD_WIN32) && !defined(LMMS_BUILD_HAIKU)
++#ifndef LMMS_BUILD_WEB // emscripten reports uid 0 for everyone
+ 	if ( ( getuid() == 0 || geteuid() == 0 ) && !allowRoot )
+ 	{
+ 		printf( "LMMS cannot be run as root.\nUse \"--allowroot\" to override.\n\n" );
+ 		return EXIT_FAILURE;
+ 	}
+ #endif
++#endif
+ 
+ #if (QT_VERSION < QT_VERSION_CHECK(6, 0, 0))
+ 	// High-DPI scaling is always enabled in Qt >= 6.0
+@@ -910,6 +915,10 @@ int main( int argc, char * * argv )
+ 		{
+ 			gui::getGUI()->mainWindow()->autoSaveTimerReset();
+ 		}
++#ifdef LMMS_BUILD_WEB
++		// tell the web shell (and its tests) that the window is up and the project loaded
++		EM_ASM({ globalThis.lmmsReady = true; if (globalThis.onLmmsReady) globalThis.onLmmsReady(); });
++#endif
+ 	}
+ 
+ 	const int ret = app->exec();
+diff --git a/src/gui/FileRevealer.cpp b/src/gui/FileRevealer.cpp
+index 518aafe..517f043 100644
+--- a/src/gui/FileRevealer.cpp
++++ b/src/gui/FileRevealer.cpp
+@@ -38,6 +38,15 @@
+ namespace lmms::gui {
+ bool FileRevealer::s_canSelect = false;
+ 
++#ifdef LMMS_BUILD_WEB
++// Web build: no file manager to start. Directories still open through QDesktopServices.
++const QString& FileRevealer::getDefaultFileManager() { static const QString none; return none; }
++void FileRevealer::openDir(const QFileInfo item) { QDesktopServices::openUrl(QUrl::fromLocalFile(item.absoluteFilePath())); }
++const QStringList& FileRevealer::getSelectCommand() { static const QStringList none; return none; }
++void FileRevealer::reveal(const QFileInfo item) { openDir(QFileInfo(item.absolutePath())); }
++bool FileRevealer::supportsArg(const QString&, const QString&) { return false; }
++#else
++
+ const QString& FileRevealer::getDefaultFileManager()
+ {
+ 	static std::optional<QString> fileManagerCache;
+@@ -180,4 +189,6 @@ bool FileRevealer::supportsArg(const QString& command, const QString& arg)
+ 	return output.contains(arg);
+ }
+ 
++#endif // LMMS_BUILD_WEB
++
+ } // namespace lmms::gui
+diff --git a/src/gui/GuiApplication.cpp b/src/gui/GuiApplication.cpp
+index a4b96a9..e47d3a9 100644
+--- a/src/gui/GuiApplication.cpp
++++ b/src/gui/GuiApplication.cpp
+@@ -91,6 +91,10 @@ GuiApplication::GuiApplication()
+ 	// Immediately register our SIGINT handler
+ 	createSocketNotifier();
+ 
++#ifdef LMMS_BUILD_WEB
++	// web: the working directory lives in the browser's file system, create it without asking
++	if (!ConfigManager::inst()->hasWorkingDir()) { ConfigManager::inst()->createWorkingDir(); }
++#else
+ 	// prompt the user to create the LMMS working directory (e.g. ~/Documents/lmms) if it doesn't exist
+ 	if ( !ConfigManager::inst()->hasWorkingDir() &&
+ 		QMessageBox::question( nullptr,
+@@ -102,6 +106,7 @@ GuiApplication::GuiApplication()
+ 	{
+ 		ConfigManager::inst()->createWorkingDir();
+ 	}
++#endif
+ 	// Init style and palette
+ 	QDir::addSearchPath("artwork", ConfigManager::inst()->themeDir());
+ 	QDir::addSearchPath("artwork", ConfigManager::inst()->defaultThemeDir());
+@@ -270,7 +275,7 @@ void GuiApplication::sigintHandler(int)
+ // Create our unix signal notifiers
+ void GuiApplication::createSocketNotifier()
+ {
+-#ifdef LMMS_BUILD_WIN32
++#if defined(LMMS_BUILD_WIN32) || defined(LMMS_BUILD_WEB) // web: no signals, no socketpair
+ 	// no-op
+ #else
+ 	if (::socketpair(AF_UNIX, SOCK_STREAM, 0, s_sigintFd))
+diff --git a/src/gui/MainWindow.cpp b/src/gui/MainWindow.cpp
+index 6409844..20c1c6f 100644
+--- a/src/gui/MainWindow.cpp
++++ b/src/gui/MainWindow.cpp
+@@ -64,6 +64,7 @@
+ #include "RecentProjectsMenu.h"
+ #include "RemotePluginBase.h"
+ #include "SetupDialog.h"
++#include "AudioWeb.h"
+ #include "SideBar.h"
+ #include "SongEditor.h"
+ #include "SubWindow.h"
+@@ -467,6 +468,11 @@ void MainWindow::finalize()
+ 	m_toolBarLayout->addWidget( project_notes_window, 1, 7 );
+ 	m_toolBarLayout->setColumnStretch( 100, 1 );
+ 
++#ifdef LMMS_BUILD_WEB
++	// web: nothing to set up on first start (one audio device, no paths to choose)
++	ConfigManager::inst()->setValue("app", "configured", "1");
++	ConfigManager::inst()->setValue("audioengine", "audiodev", AudioWeb::name());
++#endif
+ 	// setup-dialog opened before?
+ 	if( !ConfigManager::inst()->value( "app", "configured" ).toInt() )
+ 	{
+diff --git a/src/gui/modals/SetupDialog.cpp b/src/gui/modals/SetupDialog.cpp
+index 83354bf..229e36f 100644
+--- a/src/gui/modals/SetupDialog.cpp
++++ b/src/gui/modals/SetupDialog.cpp
+@@ -51,6 +51,7 @@
+ #include "AudioAlsa.h"
+ #include "AudioAlsaSetupWidget.h"
+ #include "AudioDummy.h"
++#include "AudioWeb.h"
+ #include "AudioJack.h"
+ #include "AudioPortAudio.h"
+ #include "AudioPulseAudio.h"
+@@ -539,6 +540,11 @@ SetupDialog::SetupDialog(ConfigTab tab_to_open) :
+ 	m_audioIfaceSetupWidgets[AudioDummy::name()] =
+ 			new AudioDummy::setupWidget(as_w);
+ 
++#ifdef LMMS_BUILD_WEB
++	m_audioIfaceSetupWidgets[AudioWeb::name()] =
++			new AudioWeb::setupWidget(as_w);
++#endif
++
+ 
+ 	for(AswMap::iterator it = m_audioIfaceSetupWidgets.begin();
+ 		it != m_audioIfaceSetupWidgets.end(); ++it)
+diff --git a/src/lmmsconfig.h.in b/src/lmmsconfig.h.in
+index e5283c7..a0e3f1c 100644
+--- a/src/lmmsconfig.h.in
++++ b/src/lmmsconfig.h.in
+@@ -1,4 +1,5 @@
+ #cmakedefine LMMS_BUILD_LINUX
++#cmakedefine LMMS_BUILD_WEB
+ #cmakedefine LMMS_BUILD_WIN32
+ #cmakedefine LMMS_BUILD_WIN64
+ #cmakedefine LMMS_BUILD_APPLE
+-- 
+2.47.3
+

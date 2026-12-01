@@ -1,0 +1,256 @@
+From 94dd15fa7f830e359b635d430ec25366a9500dc4 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 07:36:00 +0100
+Subject: [PATCH 7/8] Web build: ZynAddSubFX in-process (LocalZynAddSubFx),
+ without FLTK
+
+No second process in the browser: no FLTK/fluid, no zynaddsubfx_gui, no RemoteZynAddSubFx; a stub
+stands in for the remote-plugin class so the shared code compiles unchanged, the instrument always
+runs locally and the 'Show GUI' button is hidden.
+---
+ plugins/ZynAddSubFx/CMakeLists.txt  | 24 ++++++++++++++++++-----
+ plugins/ZynAddSubFx/ZynAddSubFx.cpp | 22 ++++++++++++++-------
+ plugins/ZynAddSubFx/ZynAddSubFx.h   | 30 +++++++++++++++++++++++++++++
+ 3 files changed, 64 insertions(+), 12 deletions(-)
+
+diff --git a/plugins/ZynAddSubFx/CMakeLists.txt b/plugins/ZynAddSubFx/CMakeLists.txt
+index af9cc1d..902e544 100644
+--- a/plugins/ZynAddSubFx/CMakeLists.txt
++++ b/plugins/ZynAddSubFx/CMakeLists.txt
+@@ -1,4 +1,5 @@
+-if(NOT FLTK_FOUND)
++# Web build: no FLTK; ZynAddSubFX runs in LMMS's own process (LocalZynAddSubFx), without its own window
++if(NOT FLTK_FOUND AND NOT LMMS_BUILD_WEB)
+ 	return()
+ endif()
+ 
+@@ -37,7 +38,7 @@ IF(MINGW_PREFIX)
+ 	SET(FLTK_FLUID_EXECUTABLE "${MINGW_PREFIX}/bin/fluid")
+ ENDIF()
+ 
+-IF(NOT EXISTS ${FLTK_FLUID_EXECUTABLE})
++IF(NOT LMMS_BUILD_WEB AND NOT EXISTS ${FLTK_FLUID_EXECUTABLE})
+     # Try to detect full path anyway
+     EXECUTE_PROCESS(COMMAND which fluid OUTPUT_VARIABLE FLTK_FLUID_EXECUTABLE OUTPUT_STRIP_TRAILING_WHITESPACE)
+     IF(NOT EXISTS ${FLTK_FLUID_EXECUTABLE})
+@@ -45,8 +46,10 @@ IF(NOT EXISTS ${FLTK_FLUID_EXECUTABLE})
+     ENDIF()
+ ENDIF()
+ 
++IF(NOT LMMS_BUILD_WEB)
++	include_directories(SYSTEM "${FLTK_INCLUDE_DIR}")
++ENDIF()
+ include_directories(SYSTEM
+-	"${FLTK_INCLUDE_DIR}"
+ 	${FFTW3F_INCLUDE_DIRS}
+ )
+ include_directories(
+@@ -57,7 +60,9 @@ include_directories(
+ 
+ ADD_DEFINITIONS(-DPLUGINVERSION)	# removes exit confirmation dialogs etc. in MasterUI.fl
+ add_subdirectory(zynaddsubfx/src/Nio)
+-add_subdirectory(zynaddsubfx/src/UI)
++IF(NOT LMMS_BUILD_WEB)
++	add_subdirectory(zynaddsubfx/src/UI)
++ENDIF()
+ 
+ add_library(zynaddsubfx_synth OBJECT
+     zynaddsubfx/src/DSP/AnalogFilter.cpp
+@@ -109,13 +114,17 @@ add_library(zynaddsubfx_synth OBJECT
+ )
+ 
+ set_target_properties(zynaddsubfx_nio PROPERTIES SYSTEM TRUE)
++IF(NOT LMMS_BUILD_WEB)
+ set_target_properties(zynaddsubfx_gui PROPERTIES SYSTEM TRUE)
++ENDIF()
+ set_target_properties(zynaddsubfx_synth PROPERTIES SYSTEM TRUE)
+ 
+ # Relative include paths don't work automatically for the GUI, because the
+ # generated C++ files aren't in the source directory. Thus, add the expected
+ # source directory as an additional include directory.
++IF(NOT LMMS_BUILD_WEB)
+ target_include_directories(zynaddsubfx_gui PUBLIC zynaddsubfx/src/UI)
++ENDIF()
+ 
+ add_library(ZynAddSubFxCore STATIC
+ 	LocalZynAddSubFx.cpp
+@@ -138,7 +147,7 @@ target_link_libraries(ZynAddSubFxCore INTERFACE
+ )
+ 
+ LINK_DIRECTORIES("${CMAKE_CURRENT_BINARY_DIR}/..")
+-IF(LMMS_BUILD_LINUX)
++IF(LMMS_BUILD_LINUX AND NOT LMMS_BUILD_WEB)
+ 	LINK_LIBRARIES(-Wl,--enable-new-dtags)
+ 	SET(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+ 	SET(CMAKE_INSTALL_RPATH "$ORIGIN")
+@@ -163,6 +172,11 @@ endif()
+ # Use libraries in non-standard directories (e.g., another version of Qt)
+ SET(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+ 
++# Web build: no second process, so no RemoteZynAddSubFx (FLTK GUI)
++IF(LMMS_BUILD_WEB)
++	return()
++ENDIF()
++
+ ADD_SUBDIRECTORY("${LMMS_SOURCE_DIR}/src/common" common)
+ 
+ add_executable(RemoteZynAddSubFx
+diff --git a/plugins/ZynAddSubFx/ZynAddSubFx.cpp b/plugins/ZynAddSubFx/ZynAddSubFx.cpp
+index 5f33833..aec2826 100644
+--- a/plugins/ZynAddSubFx/ZynAddSubFx.cpp
++++ b/plugins/ZynAddSubFx/ZynAddSubFx.cpp
+@@ -77,6 +77,7 @@ Plugin::Descriptor PLUGIN_EXPORT zynaddsubfx_plugin_descriptor =
+ 
+ 
+ 
++#ifndef LMMS_BUILD_WEB
+ ZynAddSubFxRemotePlugin::ZynAddSubFxRemotePlugin() :
+ 	RemotePlugin()
+ {
+@@ -98,6 +99,7 @@ bool ZynAddSubFxRemotePlugin::processMessage( const message & _m )
+ 
+ 	return RemotePlugin::processMessage( _m );
+ }
++#endif // LMMS_BUILD_WEB
+ 
+ 
+ 
+@@ -199,7 +201,7 @@ void ZynAddSubFxInstrument::saveSettings( QDomDocument & _doc,
+ 		if( m_remotePlugin )
+ 		{
+ 			m_remotePlugin->lock();
+-			m_remotePlugin->sendMessage( RemotePlugin::message( IdSaveSettingsToFile ).addString( fn ) );
++			m_remotePlugin->sendMessage( ZynAddSubFxRemotePlugin::message( IdSaveSettingsToFile ).addString( fn ) );
+ 			m_remotePlugin->waitForMessage( IdSaveSettingsToFile );
+ 			m_remotePlugin->unlock();
+ 		}
+@@ -257,7 +259,7 @@ void ZynAddSubFxInstrument::loadSettings( const QDomElement & _this )
+ 		if( m_remotePlugin )
+ 		{
+ 			m_remotePlugin->lock();
+-			m_remotePlugin->sendMessage( RemotePlugin::message( IdLoadSettingsFromFile ).addString( fn ) );
++			m_remotePlugin->sendMessage( ZynAddSubFxRemotePlugin::message( IdLoadSettingsFromFile ).addString( fn ) );
+ 			m_remotePlugin->waitForMessage( IdLoadSettingsFromFile );
+ 			m_remotePlugin->unlock();
+ 		}
+@@ -301,7 +303,7 @@ void ZynAddSubFxInstrument::loadFile( const QString & _file )
+ 	if( m_remotePlugin )
+ 	{
+ 		m_remotePlugin->lock();
+-		m_remotePlugin->sendMessage( RemotePlugin::message( IdLoadPresetFile ).addString( fn ) );
++		m_remotePlugin->sendMessage( ZynAddSubFxRemotePlugin::message( IdLoadPresetFile ).addString( fn ) );
+ 		m_remotePlugin->waitForMessage( IdLoadPresetFile );
+ 		m_remotePlugin->unlock();
+ 	}
+@@ -397,7 +399,7 @@ void ZynAddSubFxInstrument::updatePitchRange()
+ 	m_pluginMutex.lock();
+ 	if( m_remotePlugin )
+ 	{
+-		m_remotePlugin->sendMessage( RemotePlugin::message( IdZasfSetPitchWheelBendRange ).
++		m_remotePlugin->sendMessage( ZynAddSubFxRemotePlugin::message( IdZasfSetPitchWheelBendRange ).
+ 											addInt( instrumentTrack()->midiPitchRange() ) );
+ 	}
+ 	else
+@@ -435,6 +437,9 @@ void ZynAddSubFxInstrument::initPlugin()
+ 	m_plugin = nullptr;
+ 	m_remotePlugin = nullptr;
+ 
++#ifdef LMMS_BUILD_WEB
++	m_hasGUI = false; // no FLTK window in the browser: always run in-process
++#endif
+ 	if( m_hasGUI )
+ 	{
+ 		m_remotePlugin = new ZynAddSubFxRemotePlugin();
+@@ -442,12 +447,12 @@ void ZynAddSubFxInstrument::initPlugin()
+ 		m_remotePlugin->waitForInitDone( false );
+ 
+ 		m_remotePlugin->sendMessage(
+-			RemotePlugin::message( IdZasfLmmsWorkingDirectory ).
++			ZynAddSubFxRemotePlugin::message( IdZasfLmmsWorkingDirectory ).
+ 				addString(
+ 					QSTR_TO_STDSTR(
+ 						QString( ConfigManager::inst()->workingDir() ) ) ) );
+ 		m_remotePlugin->sendMessage(
+-			RemotePlugin::message( IdZasfPresetDirectory ).
++			ZynAddSubFxRemotePlugin::message( IdZasfPresetDirectory ).
+ 				addString(
+ 					QSTR_TO_STDSTR(
+ 						QDir( ConfigManager::inst()->factoryPresetsDir() +
+@@ -457,7 +462,7 @@ void ZynAddSubFxInstrument::initPlugin()
+ 
+ 		// temporary workaround until the VST synchronization feature gets stripped out of the RemotePluginClient class
+ 		// causing not to send buffer size information requests
+-		m_remotePlugin->sendMessage( RemotePlugin::message( IdBufferSizeInformation ).addInt( Engine::audioEngine()->framesPerPeriod() ) );
++		m_remotePlugin->sendMessage( ZynAddSubFxRemotePlugin::message( IdBufferSizeInformation ).addInt( Engine::audioEngine()->framesPerPeriod() ) );
+ 
+ 		m_remotePlugin->showUI();
+ 		m_remotePlugin->unlock();
+@@ -540,6 +545,9 @@ ZynAddSubFxView::ZynAddSubFxView( Instrument * _instrument, QWidget * _parent )
+ 
+ 	connect( m_toggleUIButton, SIGNAL( toggled( bool ) ), this,
+ 							SLOT( toggleUI() ) );
++#ifdef LMMS_BUILD_WEB
++	m_toggleUIButton->hide(); // ZynAddSubFX's own editor needs FLTK in a second process
++#endif
+ 
+ 	l->addWidget( m_toggleUIButton, 0, 0, 1, 4 );
+ 	l->setRowStretch( 1, 5 );
+diff --git a/plugins/ZynAddSubFx/ZynAddSubFx.h b/plugins/ZynAddSubFx/ZynAddSubFx.h
+index a35bc8f..11d00a6 100644
+--- a/plugins/ZynAddSubFx/ZynAddSubFx.h
++++ b/plugins/ZynAddSubFx/ZynAddSubFx.h
+@@ -33,7 +33,15 @@
+ #include "AutomatableModel.h"
+ #include "Instrument.h"
+ #include "InstrumentView.h"
++#include "lmmsconfig.h" // LMMS_BUILD_WEB (moc output includes this header first)
++#ifdef LMMS_BUILD_WEB
++#include "RemotePluginBase.h"
++#ifndef QSTR_TO_STDSTR
++#define QSTR_TO_STDSTR(s) std::string((s).toUtf8().constData())
++#endif
++#else
+ #include "RemotePlugin.h"
++#endif
+ 
+ class QPushButton;
+ 
+@@ -51,6 +59,27 @@ class LedCheckBox;
+ class ZynAddSubFxView;
+ }
+ 
++#ifdef LMMS_BUILD_WEB
++// Web build: no second process, so the remote plugin (ZynAddSubFX's own FLTK window) is a stub that is
++// never created (m_hasGUI stays false); it only lets the shared code below compile unchanged.
++class ZynAddSubFxRemotePlugin : public QObject
++{
++	Q_OBJECT
++public:
++	using message = RemotePluginBase::message;
++	void lock() {}
++	void unlock() {}
++	bool sendMessage(const message&) { return false; }
++	message waitForMessage(int, bool = false) { return message(); }
++	bool process(const SampleFrame*, SampleFrame*) { return false; }
++	bool processMidiEvent(const MidiEvent&, f_cnt_t) { return false; }
++	void waitForInitDone(bool = true) {}
++	void updateSampleRate(sample_rate_t) {}
++	void showUI() {}
++signals:
++	void clickedCloseButton();
++};
++#else
+ class ZynAddSubFxRemotePlugin : public RemotePlugin
+ {
+ 	Q_OBJECT
+@@ -64,6 +93,7 @@ signals:
+ 	void clickedCloseButton();
+ 
+ } ;
++#endif
+ 
+ 
+ 
+-- 
+2.47.3
+

@@ -1,0 +1,211 @@
+From bf0b1f36f4fd1e3212bd47bbc03058e3adb7686d Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 03:23:12 +0100
+Subject: [PATCH 4/8] Web build: fixes from review
+
+- AudioWeb: ring buffer in static storage (the worklet may outlive the device), indices reset on
+  start, resync when a stale reader index shows up
+- missing-plugin message only goes to the load error report while a project is loading
+- wasm32 layout asserts skipped only under Emscripten (native 32-bit builds keep them)
+- export download uses the MIME type of the chosen format
+- add_library/install overrides act only inside the LADSPA subdirectories
+---
+ cmake/modules/WebStaticPlugins.cmake |  6 +++++-
+ include/AudioBufferView.h            | 14 +++++++++-----
+ include/AudioWeb.h                   | 29 ++++++++++++++++++----------
+ plugins/LadspaEffect/CMakeLists.txt  | 17 ++++++++++++----
+ src/core/Plugin.cpp                  |  2 +-
+ src/gui/MainWindow.cpp               |  4 +++-
+ 6 files changed, 50 insertions(+), 22 deletions(-)
+
+diff --git a/cmake/modules/WebStaticPlugins.cmake b/cmake/modules/WebStaticPlugins.cmake
+index 37894fd..d04ac93 100644
+--- a/cmake/modules/WebStaticPlugins.cmake
++++ b/cmake/modules/WebStaticPlugins.cmake
+@@ -26,9 +26,13 @@ message(STATUS "Web build: static LADSPA libraries: ${_n_ladspa}")
+ # Runtime: threads are pre-spawned (LMMS starts its audio worker threads during startup and
+ # waits for them), the data LMMS needs goes into the module's file system under /data.
+ set(_web_data "")
+-foreach(_d themes samples wavetables backgrounds projects/shorties projects/templates)
++foreach(_d themes samples wavetables backgrounds projects/templates)
+ 	list(APPEND _web_data "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/${_d}@/data/${_d}")
+ endforeach()
++# only demo projects with a clear license entry in data/projects/shorties/LICENSES.TXT
++foreach(_f "Surrender-Main.mmpz" "Crunk(Demo).mmp" "DirtyLove.mmpz" "Skiessi-222.mmpz" "LICENSES.TXT")
++	list(APPEND _web_data "SHELL:--preload-file \"${CMAKE_SOURCE_DIR}/data/projects/shorties/${_f}@/data/projects/shorties/${_f}\"")
++endforeach()
+ target_link_options(lmms PRIVATE
+ 	"SHELL:-sPTHREAD_POOL_SIZE=12"
+ 	"SHELL:-sEXPORTED_RUNTIME_METHODS=HEAPF32,ENV,FS,UTF8ToString"
+diff --git a/include/AudioBufferView.h b/include/AudioBufferView.h
+index 774d4e0..b481c7c 100644
+--- a/include/AudioBufferView.h
++++ b/include/AudioBufferView.h
+@@ -460,9 +460,11 @@ public:
+ };
+ 
+ // Check that the std::span-like space optimization works
+-// (on 32-bit targets such as wasm32 the channel count fits into padding, so only check on 64-bit)
+-static_assert(sizeof(void*) < 8 || sizeof(InterleavedBufferView<float>) > sizeof(InterleavedBufferView<float, 2>));
+-static_assert(sizeof(void*) < 8 || sizeof(InterleavedBufferView<float, 2>) == sizeof(void*) + sizeof(f_cnt_t));
++// (wasm32: the channel count fits into padding and pointers are 4 bytes, so skip these checks there)
++#ifndef __EMSCRIPTEN__
++static_assert(sizeof(InterleavedBufferView<float>) > sizeof(InterleavedBufferView<float, 2>));
++static_assert(sizeof(InterleavedBufferView<float, 2>) == sizeof(void*) + sizeof(f_cnt_t));
++#endif
+ 
+ // Deduction guides
+ InterleavedBufferView(const SampleFrame*, f_cnt_t) -> InterleavedBufferView<const float, 2>;
+@@ -568,8 +570,10 @@ public:
+ };
+ 
+ // Check that the std::span-like space optimization works
+-static_assert(sizeof(void*) < 8 || sizeof(PlanarBufferView<float>) > sizeof(PlanarBufferView<float, 2>));
+-static_assert(sizeof(void*) < 8 || sizeof(PlanarBufferView<float, 2>) == sizeof(void**) + sizeof(f_cnt_t));
++#ifndef __EMSCRIPTEN__
++static_assert(sizeof(PlanarBufferView<float>) > sizeof(PlanarBufferView<float, 2>));
++static_assert(sizeof(PlanarBufferView<float, 2>) == sizeof(void**) + sizeof(f_cnt_t));
++#endif
+ 
+ 
+ //! Concept for any audio buffer view, interleaved or planar
+diff --git a/include/AudioWeb.h b/include/AudioWeb.h
+index fefdfd4..1d22ba5 100644
+--- a/include/AudioWeb.h
++++ b/include/AudioWeb.h
+@@ -38,8 +38,6 @@ public:
+ 	AudioWeb(bool& successful, AudioEngine* audioEngine) :
+ 		AudioDevice(DEFAULT_CHANNELS, audioEngine)
+ 	{
+-		m_idx[0] = 0;
+-		m_idx[1] = 0;
+ 		successful = EM_ASM_INT({ return (typeof SharedArrayBuffer !== 'undefined' && crossOriginIsolated) ? 1 : 0; }) == 1;
+ 	}
+ 
+@@ -58,10 +56,13 @@ public:
+ private:
+ 	void startProcessingImpl() override
+ 	{
++		// fresh ring on every start: no stale frames from before a stop (e.g. after an export)
++		s_idx[0].store(0);
++		s_idx[1].store(0);
+ 		start();
+ 		MAIN_THREAD_ASYNC_EM_ASM({
+ 			if (globalThis.lmmsWebAudio) globalThis.lmmsWebAudio.start(HEAPF32.buffer, $0, $1, $2, $3);
+-		}, m_ring, m_idx, RingFrames, static_cast<int>(audioEngine()->outputSampleRate()));
++		}, s_ring, s_idx, RingFrames, static_cast<int>(audioEngine()->outputSampleRate()));
+ 	}
+ 
+ 	void stopProcessingImpl() override
+@@ -74,8 +75,14 @@ private:
+ 	{
+ 		while (AudioDevice::isRunning())
+ 		{
+-			const uint32_t w = m_idx[0].load(std::memory_order_relaxed);
+-			const uint32_t r = m_idx[1].load(std::memory_order_acquire);
++			const uint32_t w = s_idx[0].load(std::memory_order_relaxed);
++			const uint32_t r = s_idx[1].load(std::memory_order_acquire);
++			if (w - r > RingFrames)
++			{
++				// a reader from before a restart stored a stale index: resynchronise, drop the backlog
++				s_idx[1].store(w, std::memory_order_release);
++				continue;
++			}
+ 			const uint32_t space = RingFrames - (w - r);
+ 			if (space < audioEngine()->framesPerPeriod())
+ 			{
+@@ -87,16 +94,18 @@ private:
+ 			for (const auto& frame : period)
+ 			{
+ 				const uint32_t i = (pos % RingFrames) * 2;
+-				m_ring[i] = frame.left();
+-				m_ring[i + 1] = frame.right();
++				s_ring[i] = frame.left();
++				s_ring[i + 1] = frame.right();
+ 				++pos;
+ 			}
+-			m_idx[0].store(pos, std::memory_order_release);
++			s_idx[0].store(pos, std::memory_order_release);
+ 		}
+ 	}
+ 
+-	alignas(16) float m_ring[RingFrames * 2] = {};
+-	std::atomic<uint32_t> m_idx[2]; // [0] frames written, [1] frames read (by the worklet)
++	// Static storage: the worklet keeps reading/writing this memory until the browser has torn the
++	// node down (asynchronously), so it must outlive any AudioWeb instance.
++	alignas(16) static inline float s_ring[RingFrames * 2] = {};
++	static inline std::atomic<uint32_t> s_idx[2] = {}; // [0] frames written, [1] frames read (by the worklet)
+ };
+ 
+ } // namespace lmms
+diff --git a/plugins/LadspaEffect/CMakeLists.txt b/plugins/LadspaEffect/CMakeLists.txt
+index a497e5f..05071c9 100644
+--- a/plugins/LadspaEffect/CMakeLists.txt
++++ b/plugins/LadspaEffect/CMakeLists.txt
+@@ -12,18 +12,25 @@ IF(LMMS_BUILD_WEB)
+ 	# Web build: the LADSPA libraries become object libraries linked into the one module. Each gets
+ 	# its globals prefixed (web-renames/<lib>.h, made by gen-ladspa-renames.py) so they do not clash,
+ 	# and LadspaManager finds them in a generated registry instead of scanning for .so files.
+-	function(add_library _name _type)
+-		if("${_type}" STREQUAL "MODULE" AND CMAKE_CURRENT_SOURCE_DIR MATCHES "/LadspaEffect/")
+-			_add_library(${_name} OBJECT ${ARGN})
++	# CMake functions are global, so both overrides only act while LMMS_WEB_IN_LADSPA is set (the
++	# LADSPA subdirectories below) and pass everything else straight through.
++	function(add_library _name)
++		if(LMMS_WEB_IN_LADSPA AND "${ARGV1}" STREQUAL "MODULE")
++			list(SUBLIST ARGV 2 -1 _srcs)
++			_add_library(${_name} OBJECT ${_srcs})
+ 			target_compile_options(${_name} PRIVATE "SHELL:-include ${LMMS_LADSPA_RENAMES}/${_name}.h")
+ 			set_property(GLOBAL APPEND PROPERTY LMMS_WEB_LADSPA ${_name})
+ 		else()
+-			_add_library(${_name} ${_type} ${ARGN})
++			_add_library(${ARGV})
+ 		endif()
+ 	endfunction()
+ 	function(install)
++		if(NOT LMMS_WEB_IN_LADSPA)
++			_install(${ARGV})
++		endif()
+ 	endfunction()
+ 	set(LMMS_LADSPA_RENAMES "${CMAKE_CURRENT_SOURCE_DIR}/web-renames")
++	set(LMMS_WEB_IN_LADSPA ON)
+ ENDIF()
+ 
+ IF(LMMS_HAVE_CAPS)
+@@ -45,3 +52,5 @@ ENDIF()
+ IF(LMMS_HAVE_CALF)
+ ADD_SUBDIRECTORY(calf)
+ ENDIF()
++
++unset(LMMS_WEB_IN_LADSPA)
+diff --git a/src/core/Plugin.cpp b/src/core/Plugin.cpp
+index c786caa..add2079 100644
+--- a/src/core/Plugin.cpp
++++ b/src/core/Plugin.cpp
+@@ -208,7 +208,7 @@ Plugin * Plugin::instantiate(const QString& pluginName, Model * parent,
+ #ifdef LMMS_BUILD_WEB
+ 		// web: many plugins are not in this build; report them with the other load errors
+ 		// instead of one modal dialog per missing plugin
+-		if (Engine::getSong())
++		if (Engine::getSong() && Engine::getSong()->isLoadingProject())
+ 		{
+ 			Engine::getSong()->collectError(tr("Plugin not in this web build: %1").arg(pluginName));
+ 		}
+diff --git a/src/gui/MainWindow.cpp b/src/gui/MainWindow.cpp
+index a6e4f99..bf60aee 100644
+--- a/src/gui/MainWindow.cpp
++++ b/src/gui/MainWindow.cpp
+@@ -1500,7 +1500,9 @@ void MainWindow::exportProject(bool multiExport)
+ 			// slice() copies out of the shared wasm memory (a Blob cannot take a shared buffer).
+ 			EM_ASM({
+ 				const name = UTF8ToString($0);
+-				const blob = new Blob([HEAPU8.slice($1, $1 + $2)], { type: "audio/wav" });
++				const ext = name.split(".").pop().toLowerCase();
++				const mime = ext === "ogg" ? "audio/ogg" : ext === "flac" ? "audio/flac" : ext === "mp3" ? "audio/mpeg" : "audio/wav";
++				const blob = new Blob([HEAPU8.slice($1, $1 + $2)], { type: mime });
+ 				const url = URL.createObjectURL(blob);
+ 				const a = document.createElement("a");
+ 				a.href = url; a.download = name; a.style.display = "none";
+-- 
+2.47.3
+

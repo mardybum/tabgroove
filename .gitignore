@@ -1,0 +1,8 @@
+build/
+src/
+qt-host/
+.venv-aqt/
+.vercel/
+*.wasm
+*.data
+*.br

@@ -1,0 +1,26 @@
+From 5ca8c674974e6cc8c96302e7185b50ce69e20c1c Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 05:21:58 +0100
+Subject: [PATCH 5/8] Web build: emit exnref (try_table) exception handling at
+ link
+
+Firefox warns that the legacy wasm EH 'try' instruction is deprecated; binaryen rewrites it.
+---
+ cmake/modules/WebStaticPlugins.cmake | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/cmake/modules/WebStaticPlugins.cmake b/cmake/modules/WebStaticPlugins.cmake
+index d04ac93..7484a0a 100644
+--- a/cmake/modules/WebStaticPlugins.cmake
++++ b/cmake/modules/WebStaticPlugins.cmake
+@@ -38,6 +38,7 @@ target_link_options(lmms PRIVATE
+ 	"SHELL:-sEXPORTED_RUNTIME_METHODS=HEAPF32,ENV,FS,UTF8ToString"
+ 	"SHELL:-sSTACK_SIZE=1048576"
+ 	"--profiling-funcs"
++	"SHELL:-sBINARYEN_EXTRA_PASSES=--emit-exnref"
+ 	${_web_data}
+ )
+ 
+-- 
+2.47.3
+

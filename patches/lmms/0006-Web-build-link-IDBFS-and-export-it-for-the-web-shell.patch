@@ -1,0 +1,29 @@
+From 9c27ec906a6beecd9fc9f207bdc69c2aa634e8e5 Mon Sep 17 00:00:00 2001
+From: mardybum <1913040+mardybum@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 07:04:43 +0100
+Subject: [PATCH 6/8] Web build: link IDBFS and export it for the web shell's
+ persistent home directory
+
+---
+ cmake/modules/WebStaticPlugins.cmake | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/cmake/modules/WebStaticPlugins.cmake b/cmake/modules/WebStaticPlugins.cmake
+index 7484a0a..9c461b2 100644
+--- a/cmake/modules/WebStaticPlugins.cmake
++++ b/cmake/modules/WebStaticPlugins.cmake
+@@ -39,9 +39,10 @@ target_link_options(lmms PRIVATE
+ 	"SHELL:-sSTACK_SIZE=1048576"
+ 	"--profiling-funcs"
+ 	"SHELL:-sBINARYEN_EXTRA_PASSES=--emit-exnref"
++	"-lidbfs.js"
+ 	${_web_data}
+ )
+ 
+ # lmms is a plain add_executable: let Qt add what a wasm executable needs (embind, loader, html)
+-set_target_properties(lmms PROPERTIES QT_WASM_EXTRA_EXPORTED_METHODS "ENV,FS,HEAPF32,UTF8ToString")
++set_target_properties(lmms PROPERTIES QT_WASM_EXTRA_EXPORTED_METHODS "ENV,FS,IDBFS,HEAPF32,UTF8ToString")
+ qt6_finalize_target(lmms)
+-- 
+2.47.3
+

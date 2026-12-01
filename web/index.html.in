@@ -1,0 +1,104 @@
+<!--
+Copyright (C) 2024 The Qt Company Ltd.
+SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only
+-->
+
+<!doctype html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+
+    <!--Set visual viewport size for mobile devices to the device size,
+        witch results in a scale of 1 and a 1:1 mapping between CSS pixels
+        and Qt device independent pixels. -->
+    <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0"/>
+
+    <title>Tabgroove</title>
+    <meta name="description" content="Unofficial browser build of the LMMS music studio. Not affiliated with the LMMS project.">
+    <style>
+      /* Make the html body cover the entire (visual) viewport with no scroll bars. */
+      html, body { padding: 0; margin: 0; overflow: hidden; height: 100% }
+      #screen { width: 100%; height: calc(100% - 22px); }
+      #tg-footer { position: fixed; left: 0; right: 0; bottom: 0; height: 22px; line-height: 22px; overflow: hidden;
+        white-space: nowrap; text-overflow: ellipsis; padding: 0 8px; font: 12px system-ui, sans-serif;
+        background: #1c2024; color: #c9d1d9; }
+      #tg-footer a { color: #8ecbff; }
+      #qtspinner { font: 15px system-ui, sans-serif; color: #222; }
+    </style>
+  </head>
+  <body onload="init()">
+    <figure style="overflow:visible;" id="qtspinner">
+      <center style="margin-top:1.5em; line-height:150%">
+        <strong style="font-size:1.4em">Tabgroove</strong><br>
+        <span>unofficial browser build of the LMMS music studio</span><br>
+        <small>Loading about 17 MB. Click once after start to enable sound.</small>
+        <div id="qtstatus"></div>
+        <noscript>JavaScript is disabled. Please enable JavaScript to use this application.</noscript>
+      </center>
+    </figure>
+    <div id="screen"></div>
+    <div id="tg-footer">
+      Tabgroove: unofficial browser build of <a href="https://github.com/LMMS/lmms" target="_blank" rel="noopener">LMMS</a>.
+      Not affiliated with or endorsed by the LMMS project. Licensed under GPL-3.0 (LMMS code GPL-2.0-or-later).
+      <a href="https://github.com/mardybum/tabgroove" target="_blank" rel="noopener">Source and patches</a> (upstream LMMS 7ecfabe).
+      Demo song "Surrender-Main" by Peter Asplund, Artistic License 2.0.
+      <a href="licenses/index.txt" target="_blank">Third-party licenses</a>.
+      Needs Chrome/Edge 137+ or Firefox 153+.
+    </div>
+
+    <script type="text/javascript">
+        async function init()
+        {
+            const spinner = document.querySelector('#qtspinner');
+            const screen = document.querySelector('#screen');
+            const status = document.querySelector('#qtstatus');
+
+            const showUi = (ui) => {
+                [spinner, screen].forEach(element => element.style.display = 'none');
+                if (screen === ui)
+                    screen.style.position = 'default';
+                ui.style.display = 'block';
+            }
+
+            if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Suspending === 'undefined' || !crossOriginIsolated) {
+                showUi(spinner);
+                status.innerHTML = 'This browser lacks WebAssembly JSPI or cross-origin isolation. Please use a current Chrome, Edge or Firefox.';
+                return;
+            }
+            try {
+                showUi(spinner);
+                status.innerHTML = 'Loading...';
+
+                const instance = await qtLoad({
+                    preRun: [globalThis.lmmsPersistPreRun],
+                    arguments: ["--allowroot", new URLSearchParams(location.search).get("project") || "/data/projects/shorties/Surrender-Main.mmpz"],
+                    qt: {
+                        onLoaded: () => showUi(screen),
+                        onExit: exitData =>
+                        {
+                            status.innerHTML = 'Application exit';
+                            status.innerHTML +=
+                                exitData.code !== undefined ? ` with code ${exitData.code}` : '';
+                            status.innerHTML +=
+                                exitData.text !== undefined ? ` (${exitData.text})` : '';
+                            showUi(spinner);
+                        },
+                        entryFunction: window.lmms_entry,
+                        environment: { LMMS_DATA_DIR: "/data/" },
+                        containerElements: [screen],
+                        
+                    }
+                });
+            } catch (e) {
+                console.error(e);
+                console.error(e.stack);
+            }
+        }
+    </script>
+    <script src="audio.js"></script>
+    <script src="persist.js"></script>
+    <script src="lmms.js"></script>
+    <script type="text/javascript" src="qtloader.js"></script>
+  </body>
+</html>

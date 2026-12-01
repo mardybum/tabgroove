@@ -1,0 +1,87 @@
+Third-party code shipped inside qtbase/qtsvg 6.12.1 sources (superset; some parts are not linked into this build).
+From qt_attribution.json files. License texts: Qt sources LICENSES/ directory.
+
+Adobe Glyph List For New Fonts 1.7 | BSD-3-Clause | gui/text
+Anti-aliasing rasterizer from FreeType 2  | FTL OR GPL-2.0-only | gui/painting
+Apache Tika MimeType Definitions c29724782854bb5a319f4a1940d0828a58ace3f9 | Apache-2.0 | corelib/mimetypes/3rdparty
+BLAKE2 (reference implementation) ed1974ea83433eba7b2d95c5dcd9ac33cb847913 | CC0-1.0 OR Apache-2.0 | 3rdparty/blake2
+Catch2 2.13.10 | BSL-1.0 | testlib/3rdparty/catch2
+Cocoa Platform Plugin  | BSD-3-Clause | plugins/platforms/cocoa
+Cycle 3.3.11 | MIT | testlib/3rdparty/cycle
+D3D12 Memory Allocator v3.1.0 | MIT | 3rdparty/D3D12MemoryAllocator
+Data Compression Library (zlib) 1.4 | Zlib | 3rdparty/zlib
+DejaVu Fonts 2.37 | Bitstream-Vera | 3rdparty/wasm
+Easing Equations by Robert Penner  | BSD-3-Clause | 3rdparty/easing
+Efficient Binary-Decimal and Decimal-Binary Conversion Routines for IEEE Doubles 3.4.0 | BSD-3-Clause | 3rdparty/double-conversion
+Emoji Segmenter 0.4.0 | Apache-2.0 | 3rdparty/emoji-segmenter
+Freetype 2 2.15.0 | FTL OR GPL-2.0-only | 3rdparty/freetype
+Freetype 2 - Bitmap Distribution Format (BDF) support  | MIT | 3rdparty/freetype
+Freetype 2 - Portable Compiled Format (PCF) support  | MIT AND MIT-open-group | 3rdparty/freetype
+Freetype 2 - zlib  | Zlib | 3rdparty/freetype
+Gradle wrapper 9.5.1 | Apache-2.0 | 3rdparty/gradle
+HarfBuzz-NG 15.1.0 | MIT | 3rdparty/harfbuzz-ng
+LibJPEG-turbo 3.2.1 | IJG AND BSD-3-Clause | 3rdparty/libjpeg
+LibPNG 1.6.59 | Libpng AND libpng-2.0 | 3rdparty/libpng
+Linux Performance Events 7.0 | GPL-2.0-only WITH Linux-syscall-note | testlib/3rdparty/linux
+MD4  | CC0-1.0 | 3rdparty/md4
+MD4C 0.6.0 | MIT | 3rdparty/md4c
+MD5  | CC0-1.0 | 3rdparty/md5
+Mipmap generator for D3D12 0aa79bad78992da0b6a8279ddb9002c1753cb849 | MIT | gui/rhi
+OpenGL ES 2 Headers Revision 27673 | MIT | gui/opengl
+OpenGL Headers Revision 27684 | MIT | gui/opengl
+PCRE2 10.49 | LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception | 3rdparty/pcre2
+PCRE2 - Stack-less Just-In-Time Compiler 10.49 | BSD-2-Clause | 3rdparty/pcre2
+Pixman 0.17.12 | MIT | 3rdparty/pixman
+Presentation Time Protocol 1 | MIT | 3rdparty/wayland/protocols/presentation-time
+QEventDispatcher on macOS  | BSD-3-Clause | corelib/kernel
+SQLite 3.54.1 | blessing | 3rdparty/sqlite
+Secure Hash Algorithm SHA-1  | LicenseRef-SHA1-Public-Domain | 3rdparty/sha1
+Secure Hash Algorithm SHA-3 - Keccak 3.2 | CC0-1.0 | 3rdparty/sha3
+Secure Hash Algorithm SHA-3 - brg_endian 1.0.0 | BSD-2-Clause | 3rdparty/sha3
+Secure Hash Algorithms SHA-384 and SHA-512  | BSD-3-Clause | 3rdparty/rfc6234
+SipHash Algorithm  | CC0-1.0 | 3rdparty/siphash
+Smooth Scaling Algorithm  | BSD-2-Clause AND Imlib2 | gui/painting
+The Public Suffix List 2026-05-14_08-35-31_UTC | MPL-2.0 | 3rdparty/libpsl
+TinyCBOR 7.1 | MIT | 3rdparty/tinycbor
+Unicode Character Database (UCD) 36 | Unicode-3.0 | corelib/text
+Unicode Common Locale Data Repository (CLDR) v48.2 | Unicode-3.0 | corelib/text
+Valgrind 3.25.1 | BSD-4-Clause | testlib/3rdparty/valgrind
+Vulkan API Registry 1.4.308 | Apache-2.0 OR MIT | gui/vulkan
+Vulkan Memory Allocator 3.3.0 | MIT | 3rdparty/VulkanMemoryAllocator
+Wayland Color Management Protocol 1 | MIT | 3rdparty/wayland/protocols/color-management
+Wayland Dialog Protocol 1 | MIT | 3rdparty/wayland/protocols/xdg-dialog
+Wayland EGLStream Controller Protocol 1.1.1 | MIT | 3rdparty/wayland/protocols/wl-eglstream
+Wayland Fractional Scale Protocol 1 | MIT | 3rdparty/wayland/protocols/fractional-scale
+Wayland Fullscreen Shell Protocol unstable v1 | MIT | 3rdparty/wayland/protocols/fullscreen-shell
+Wayland KDE DBus Menu Protocol 1 | LGPL-2.1-or-later | 3rdparty/wayland/protocols/appmenu
+Wayland Linux Dmabuf Unstable V1 Protocol unstable v1, version 3 | MIT | 3rdparty/wayland/protocols/linux-dmabuf
+Wayland Linux Dmabuf V1 Protocol v1, version 5 | MIT | 3rdparty/wayland/protocols/linux-dmabuf
+Wayland Pointer Gestures Protocol unstable v1, version 2 | MIT | 3rdparty/wayland/protocols/pointer-gestures
+Wayland Pointer Warp Protocol version 1 | MIT | 3rdparty/wayland/protocols/pointer-warp
+Wayland Primary Selection Protocol 1 | MIT | 3rdparty/wayland/protocols/wp-primary-selection
+Wayland Protocol 1.24.0 | MIT | 3rdparty/wayland/protocols/wayland
+Wayland Scaler Protocol 2 | MIT | 3rdparty/wayland/protocols/scaler
+Wayland Session Management Protocol experimental V1 | MIT | 3rdparty/wayland/protocols/session-management
+Wayland Tablet Protocol unstable v2, version 1 | MIT | 3rdparty/wayland/protocols/tablet
+Wayland Text Input Protocol unstable v3 | MIT | 3rdparty/wayland/protocols/text-input/v3
+Wayland Text Input Protocol v1 unstable v1 | MIT | 3rdparty/wayland/protocols/text-input/v1
+Wayland Text Input Protocol v2 unstable v2 | HPND | 3rdparty/wayland/protocols/text-input/v2
+Wayland Viewporter Protocol 1 | MIT | 3rdparty/wayland/protocols/viewporter
+Wayland XDG Foreign Protocol 1 | MIT | 3rdparty/wayland/protocols/xdg-foreign
+Wayland XDG Output Protocol unstable v1, version 3 | MIT | 3rdparty/wayland/protocols/xdg-output
+Wayland XDG Shell Protocol 1.18 | MIT | 3rdparty/wayland/protocols/xdg-shell
+Wayland XDG System Bell Protocol 1.18 | MIT | 3rdparty/wayland/protocols/xdg-system-bell
+Wayland xdg-activation Protocol unstable v1, version 1 | MIT | 3rdparty/wayland/protocols/xdg-activation
+Wayland xdg-decoration Protocol unstable v1, version 1 | MIT | 3rdparty/wayland/protocols/xdg-decoration
+Wayland xdg-toplevel-icon Protocol version 1 | MIT | 3rdparty/wayland/protocols/xdg-toplevel-icon
+Wintab API  | LicenseRef-Lcs-Telegraphics | 3rdparty/wintab
+Wlr Data Control Unstable V1 Protocol 2 | MIT | 3rdparty/wayland/protocols/wlr-data-control
+X Server helper  | X11 AND HPND | gui/painting
+XCB-XInput  | MIT | 3rdparty/xcb
+XSVG 0.2.1 | HPND-sell-variant | gui/util
+cmake-runcmake-test-modules 3.31.5 | BSD-3-Clause | testinternal/3rdparty/cmake
+forkfd  | MIT | 3rdparty/forkfd
+libdbus-1 headers 1.13.12 | AFL-2.1 OR GPL-2.0-or-later | dbus
+libpsl - C library to handle the Public Suffix List 664f3dc85259ec65e30248a61fa1c45b7b0e4c3f | BSD-3-Clause | 3rdparty/libpsl
+sRGB color profile icc file  | LicenseRef-ICC-License | 3rdparty/icc
+tl::expected 41d3e1f48d682992a2230b2a715bca38b848b269 | CC0-1.0 | corelib/global

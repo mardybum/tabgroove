@@ -1,0 +1,11 @@
+--- a/cmake/QtPublicWasmToolchainHelpers.cmake
++++ b/cmake/QtPublicWasmToolchainHelpers.cmake
+@@ -13,6 +13,8 @@
+     string(REGEX MATCH "EMSCRIPTEN_ROOT.*$" EMROOT "${ver}")
+     string(REGEX MATCH "'([^' ]*)'" EMROOT2 "${EMROOT}")
+     string(REPLACE "'" "" EMROOT_PATH "${EMROOT2}")
++    # emsdk >= 7 writes $CFGDIR/ (the dir of .emscripten, i.e. EMSDK) into the config
++    string(REPLACE "$CFGDIR/" "" EMROOT_PATH "${EMROOT_PATH}")
+ 
+     set(${out_var} "${EMROOT_PATH}" PARENT_SCOPE)
+ endfunction()
