@@ -27,8 +27,8 @@ with sync_playwright() as p:
     pg.goto(base + "/index.html"); info["ready1_s"] = ready(pg); time.sleep(1)
     pg.mouse.dblclick(400, 339); time.sleep(2); pg.mouse.click(1071, 278); time.sleep(1)   # Kick step 3 on
     pg.mouse.click(27, 37); time.sleep(1); pg.mouse.click(92, 209); time.sleep(2)          # File > Save As
-    pg.mouse.dblclick(640, 432); pg.keyboard.press("Control+A"); pg.keyboard.type(SAVED, delay=10)
-    pg.mouse.click(953, 433); time.sleep(5)                                                 # Save, > 1 sync
+    pg.mouse.dblclick(640, 421); pg.keyboard.press("Control+A"); pg.keyboard.type(SAVED, delay=10)   # dialog centred above the 22 px page footer
+    pg.mouse.click(953, 422); time.sleep(5)                                                 # Save, > 1 sync
     info["title_after_save"] = pg.evaluate("()=>document.title")
     info["persist"] = pg.evaluate("()=>({syncs: lmmsPersist.syncs, error: lmmsPersist.error})")
     pg.goto(base + "/index.html?project=" + SAVED); info["ready2_s"] = ready(pg, dismiss=False)

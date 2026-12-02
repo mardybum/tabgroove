@@ -15,6 +15,6 @@ run beat_edit   timeout 400 "$PY" "$HERE/test_beat.py"   "$BASE/index.html" "$OU
 run wav_export  timeout 300 "$PY" "$HERE/test_export.py" "$BASE/index.html?project=/data/projects/shorties/DirtyLove.mmpz" "$OUT/export.wav"
 run persist     timeout 300 "$PY" "$HERE/test_persist.py" "$BASE/index.html?project=/data/projects/templates/default.mpt"
 run save_reopen timeout 400 "$PY" "$HERE/test_save.py"   "$BASE" "$OUT"
-run zyn_project timeout 300 "$PY" "$HERE/test_project_file.py" "$BASE" "$DEMOS/Oglsdl-Dr8v2.mmpz" "$OUT/zyn"
+run ladspa_project timeout 300 "$PY" "$HERE/test_project_file.py" "$BASE" "$DEMOS/Farbro-Tectonic.mmpz" "$OUT/farbro"
 echo "browser=$BROWSER pass=$pass fail=$fail (artifacts: $OUT)"
 [ "$fail" -eq 0 ]

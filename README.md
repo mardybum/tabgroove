@@ -67,6 +67,8 @@ List::MoreUtils, Python 3 with venv/pip (for aqtinstall). All steps keep sources
 4. `scripts/repro-prepare.sh` (deletes and recreates `build/repro`) checks out upstream LMMS at the pinned commit, applies `patches/lmms/`,
    fetches the needed submodules and configures into `build/repro/build`; then
    `cmake --build build/repro/build --parallel 3`.
+The deployed module was built with `scripts/rebuild-pathfree.sh` (same steps, with
+`-ffile-prefix-map` so no build-machine paths end up in the wasm; Qt's own install prefix string remains).
 5. `LMMS_BLD=build/repro/build web/stage.sh` puts the site into `build/web`; serve it with COOP/COEP headers,
    e.g. `python3 web/serve.py build/web 8080`, and open http://127.0.0.1:8080/.
 
