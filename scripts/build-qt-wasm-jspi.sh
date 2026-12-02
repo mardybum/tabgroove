@@ -8,7 +8,7 @@ ROOT="${LMMS_PORT_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"   # this port folder
 TOOLS="${LMMS_TOOLCHAINS:-$ROOT/../toolchains}"
 SRC=$ROOT/src
 BLD=$ROOT/build/qt-$EXP
-PREFIX=$TOOLS/qt-$QTV-wasm-jspi-mt
+PREFIX=${QT_PREFIX:-$TOOLS/qt-$QTV-wasm-jspi-mt}
 HOST=$ROOT/qt-host/$QTV/gcc_64
 source "${EMSDK:-$HOME/emsdk}/emsdk_env.sh" >/dev/null 2>&1
 export CCACHE_DIR="${CCACHE_DIR:-$ROOT/../.ccache}"

@@ -32,7 +32,7 @@ SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only
       <center style="margin-top:1.5em; line-height:150%">
         <strong style="font-size:1.4em">Tabgroove</strong><br>
         <span>unofficial browser build of the LMMS music studio</span><br>
-        <small>Loading about 17 MB. Click once after start to enable sound.</small>
+        <small>Loading about 17 MB compressed (40 MB uncompressed). Click once after start to enable sound.</small>
         <div id="qtstatus"></div>
         <noscript>JavaScript is disabled. Please enable JavaScript to use this application.</noscript>
       </center>

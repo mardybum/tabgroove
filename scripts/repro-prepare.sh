@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reproducibility check, step 1: fresh LMMS checkout at the pinned upstream commit + this port's patch
 # series + the submodules the web build needs, then configure into a separate build directory.
-# Step 2 (heavy, run under the box's build lock): cmake --build "$LMMS_BLD" --parallel 3
+# Step 2 (heavy): cmake --build "$LMMS_BLD" --parallel 3
 set -euo pipefail
 ROOT="${LMMS_PORT_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 UPSTREAM_COMMIT=7ecfabeb63497b347e87fb7b5627808a86469f01
